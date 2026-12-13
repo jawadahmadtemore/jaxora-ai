@@ -1,10 +1,11 @@
 # JAXORA AI
 
-Advanced modular autonomous AI agent — V2.0.0a1 (Stage 1 backend).
+Advanced modular autonomous AI agent — V2.0.0a2 (Stage 2: RAG + multi-agent).
 
 A personal AI assistant controlled through Telegram (Pashto / Dari / English),
-V2 Stage 1 adds the web platform backend (auth, AI core, chat API) on the
-same foundation — without rewriting the Telegram bot.
+V2 Stage 1 added the web platform backend (auth, AI core, chat API);
+Stage 2 adds RAG document knowledge + semantic memory and a multi-agent
+system — without rewriting the Telegram bot.
 
 ## Features (Telegram, V1 — preserved)
 
@@ -90,10 +91,11 @@ ephemeral — use Neon PostgreSQL for permanent memory/tasks. For a VPS
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — architecture, database
   schema, modules, security plan, roadmap V1.0 → V2.1
 - [docs/PASHTO_GUIDE.md](docs/PASHTO_GUIDE.md) — Pashto Termux guide
+- [docs/RAG_AGENTS.md](docs/RAG_AGENTS.md) — RAG + multi-agent (Stage 2)
 - [CHANGELOG.md](CHANGELOG.md)
 
 
-## V2 Stage 1 status (2.0.0a1)
+## V2 status (2.0.0a2)
 
 | Area | Status |
 |---|---|
@@ -101,12 +103,13 @@ ephemeral — use Neon PostgreSQL for permanent memory/tasks. For a VPS
 | Phase 2 DB upgrade + docker-compose | ✅ done |
 | Phase 3 web auth/RBAC/API keys/admin API | ✅ done |
 | Phase 4 AI core/router, chat API + SSE, quotas/usage | ✅ done |
-| Phase 5 RAG / semantic memory | ⏳ later stage |
-| Phase 6 multi-agent system | ⏳ later stage |
+| Phase 5 RAG / semantic memory | ✅ done (Stage 2) |
+| Phase 6 multi-agent system | ✅ done (Stage 2) |
 | Phase 7-8 Next.js frontend + dashboards | ⏳ later stage |
 | Phase 9 integrations (Gmail/Calendar/WhatsApp) | ⏳ later stage |
 | Phase 10 billing / developer ecosystem | ⏳ later stage |
 | Phase 11-12 optimization + production deploy | ⏳ later stage |
 
-Web API: `/api/v1` (see `docs/API_V2.md`, `docs/SECURITY_V2.md`,
+Web API: `/api/v1` (see `docs/API_V2.md`, `docs/RAG_AGENTS.md`,
+`docs/SECURITY_V2.md`,
 `docs/MIGRATION_V2.md`). Set `JWT_SECRET` to enable web auth.

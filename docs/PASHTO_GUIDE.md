@@ -260,3 +260,56 @@ git push
 ```
 `cat VERSION` باید `2.0.0a1` وښیي. بیا په Render کې `JWT_SECRET` او
 `ADMIN_EMAILS` اضافه کړئ او **Manual Deploy** ووهئ.
+
+## ۱۰. V2 Stage 2 (2.0.0a2) — اسناد (RAG) او Multi-Agent
+
+دا نسخه دوه لوی شیان ور اضافه کوي، د Telegram بوټ نه بدلوي:
+
+**۱. د اسنادو پوهه (RAG):** کارن PDF، DOCX، TXT یا MD سند پورته کوي؛
+سیستم یې لولي، په ټوټو یې وېشي او مانا یې (embedding) ساتي. بیا له
+سند څخه پوښتنه کېږي او ځواب له سرچینې سره راځي (د فایل نوم او ټوټه).
+که ځواب په سند کې نه وي، په رښتیا وایي چې نشته. حافظه هم اوس د مانا
+له مخې لټول کېږي. د دې لپاره `OPENAI_API_KEY` پکار دی؛ بې له کیلي
+سیستم 503 وایي او جعلي ځواب نه جوړوي.
+
+**۲. Multi-Agent:** ۸ متخصص ایجنټان (څېړنه، کوډ، لیکنه، ډېټا، اسناد،
+سوداګري، اتومات، عمومي). سیستم پخپله ټاکي کوم ایجنټ کار وکړي. هر
+ایجنټ یوازې خپل اجازه لرونکي وسایل کارولی شي. د حذف کولو کارونه ستا
+له تایید پرته نه کېږي. په Telegram کې `/agents` د ایجنټانو لېست ښیي.
+
+**نوي Environment Variables** (هر یو جلا؛ ټول یې اختیاري دي او ډیفالټ
+ارزښتونه لري — په Render کې یې اضافه کول اړین نه دي):
+```
+EMBEDDING_MODEL=text-embedding-3-small
+EMBEDDING_PRICE_PER_1K=0.00002
+MAX_UPLOAD_MB=10
+CHUNK_SIZE=1200
+CHUNK_OVERLAP=200
+RAG_TOP_K=5
+RAG_MIN_SCORE=0.0
+MAX_AGENT_STEPS=6
+AGENT_MODEL_ROUTING=false
+QUOTA_FREE_DOCUMENTS=20
+QUOTA_PRO_DOCUMENTS=200
+QUOTA_BUSINESS_DOCUMENTS=1000
+QUOTA_ENTERPRISE_DOCUMENTS=0
+```
+
+**تازه کول او GitHub ته پورته کول:**
+```bash
+cd ~
+unzip -o ~/storage/downloads/JAXORA-AI-v2.0-stage2-update.zip -d ~
+cd ~/JAXORA-AI
+cat VERSION
+ls docs/RAG_AGENTS.md app/agents/registry.py
+pip install -r requirements.txt
+python -m pytest -q
+git add .
+git diff --cached --name-only | grep -E '^\.env$|\.db$' && echo "STOP" || echo "OK"
+git commit -m "JAXORA AI v2.0.0a2 Stage 2: RAG + multi-agent"
+git push
+```
+`cat VERSION` باید `2.0.0a2` وښیي او `OK` باید راشي. بیا په Render کې
+**Manual Deploy → Deploy latest commit** ووهئ. که په Render کې پخوانی
+ډیټابېس لرئ، نوي جدولونه په اتومات ډول جوړېږي؛ د بشپړ migration لپاره
+`alembic upgrade head` وچلوئ.

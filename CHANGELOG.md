@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.0.0a2 — V2 Stage 2 (Phases 5-6): RAG + multi-agent
+
+- Phase 5 RAG: document upload (PDF/DOCX/TXT/MD, size/type/quota checks),
+  sentence-aware chunking, OpenAI embeddings (EMBEDDING_MODEL), semantic
+  search + ask-with-citations (honest not-found), documents/chunks tables
+  (Alembic 0003), JSON vectors + Python cosine (SQLite/Postgres; pgvector
+  later), 503 without OPENAI_API_KEY — never fake vectors
+- Semantic memory: web_memories.embedding, lazy embed on write, hybrid
+  GET /memory/search with honest keyword fallback
+- Phase 6 multi-agent: 8 specialized agents (en/ps/fa), keyword routing
+  (+ optional LLM routing), bounded orchestrator with per-agent tool
+  permissions (denied steps recorded), agent_runs/agent_steps history,
+  human approval for deletions (approve executes, reject cancels),
+  usage/quota integration, Telegram /agents list command
+- Docs: docs/RAG_AGENTS.md, API_V2 additions, Pashto guide Stage 2
+- New deps: python-docx, python-multipart. Telegram bot preserved.
+
 ## 2.0.0a1 — V2 Stage 1 (Phases 1-4): web backend foundation
 
 - Phase 1 audit: docs/AUDIT_V2.md; migration plan: docs/MIGRATION_V2.md

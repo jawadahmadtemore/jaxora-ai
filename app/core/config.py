@@ -104,6 +104,21 @@ class Settings(BaseSettings):
     quota_enterprise_tokens: int = 0  # 0 = unlimited
     quota_enterprise_messages: int = 0
 
+    # --- V2 Stage 2: RAG + multi-agent ---
+    embedding_model: str = "text-embedding-3-small"
+    embedding_price_per_1k: float = 0.00002  # estimate only, USD
+    max_upload_mb: int = 10
+    chunk_size: int = 1200  # characters per document chunk
+    chunk_overlap: int = 200
+    rag_top_k: int = 5
+    rag_min_score: float = 0.0  # cosine floor for RAG answers
+    max_agent_steps: int = 6
+    agent_model_routing: bool = False  # optional LLM classification fallback
+    quota_free_documents: int = 20
+    quota_pro_documents: int = 200
+    quota_business_documents: int = 1000
+    quota_enterprise_documents: int = 0  # 0 = unlimited
+
     # Limits / retention
     rate_limit_per_minute: int = 20
     max_input_chars: int = 8000
@@ -150,6 +165,10 @@ class Settings(BaseSettings):
         plan=(plan or "free").lower()
         return (getattr(self, f"quota_{plan}_tokens", self.quota_free_tokens),
                 getattr(self, f"quota_{plan}_messages", self.quota_free_messages))
+
+    def plan_document_quota(self, plan: str) -> int:
+        plan = (plan or "free").lower()
+        return getattr(self, f"quota_{plan}_documents", self.quota_free_documents)
 
     @property
     def auth_configured(self) -> bool:

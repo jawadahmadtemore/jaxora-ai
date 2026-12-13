@@ -4,7 +4,7 @@ from __future__ import annotations
 STRINGS: dict[str, dict[str, str]] = {
     "en": {
         "welcome": "👋 Welcome to JAXORA AI!\nYour personal AI assistant. Send me a message, voice note, document or photo.\nUse /help to see all commands.",
-        "help": "🤖 JAXORA AI commands:\n/start — start\n/help — this help\n/status — system status\n/settings — language & settings\n/ask <question> — ask the AI\n/search <query> — web search (if configured)\n/memory — your long-term memory\n/tasks — your tasks\n/reset — clear conversation\n\nYou can also just send a normal message, voice note, document (txt/md/pdf) or photo.",
+        "help": "🤖 JAXORA AI commands:\n/start — start\n/help — this help\n/status — system status\n/settings — language & settings\n/ask <question> — ask the AI\n/search <query> — web search (if configured)\n/memory — your long-term memory\n/tasks — your tasks\n/reset — clear conversation\n/agents — specialized AI agents\n\nYou can also just send a normal message, voice note, document (txt/md/pdf) or photo.",
         "not_authorized": "⛔ You are not authorized to use this bot.\nYour Telegram ID: {id}\nAsk the owner to add this ID to ALLOWED_USER_IDS (or ADMIN_IDS) in the .env file, then restart the bot.",
         "setup_needed": "⚙️ Setup needed: no ADMIN_IDS or ALLOWED_USER_IDS are configured yet.\nYour Telegram ID: {id}\nAdd it to ADMIN_IDS in the .env file and restart the bot.",
         "ai_not_configured": "⚙️ The AI is not configured yet: OPENAI_API_KEY is missing in the .env file.",
@@ -39,10 +39,11 @@ STRINGS: dict[str, dict[str, str]] = {
         "admin_only": "⛔ Admins only.",
         "suspended": "⛔ Your account is suspended. Contact the owner.",
         "thinking": "🤔 Thinking…",
+        "agents_title": "🤖 JAXORA AI specialized agents (web API):",
     },
     "ps": {
         "welcome": "👋 JAXORA AI ته ښه راغلاست!\nستاسو شخصي AI مرستیال. پیغام، غږیز پیغام، سند یا عکس راولېږئ.\nد ټولو امرونو لپاره /help وکاروئ.",
-        "help": "🤖 د JAXORA AI امرونه:\n/start — پیل\n/help — مرسته\n/status — د سیستم حالت\n/settings — ژبه او تنظیمات\n/ask <پوښتنه> — له AI وپوښتئ\n/search <لټون> — ویب لټون (که تنظیم شوی وي)\n/memory — ستاسو اوږدمهاله حافظه\n/tasks — ستاسو دندې\n/reset — خبرې پاکې کړئ\n\nتاسو عادي پیغام، غږیز پیغام، سند (txt/md/pdf) یا عکس هم لېږلی شئ.",
+        "help": "🤖 د JAXORA AI امرونه:\n/start — پیل\n/help — مرسته\n/status — د سیستم حالت\n/settings — ژبه او تنظیمات\n/ask <پوښتنه> — له AI وپوښتئ\n/search <لټون> — ویب لټون (که تنظیم شوی وي)\n/memory — ستاسو اوږدمهاله حافظه\n/tasks — ستاسو دندې\n/reset — خبرې پاکې کړئ\n/agents — متخصص AI ایجنټان\n\nتاسو عادي پیغام، غږیز پیغام، سند (txt/md/pdf) یا عکس هم لېږلی شئ.",
         "not_authorized": "⛔ تاسو د دې بوټ کارولو اجازه نه لرئ.\nستاسو د ټیلیګرام ID: {id}\nله مالک څخه وغواړئ چې دا ID په .env فایل کې ALLOWED_USER_IDS (یا ADMIN_IDS) ته ورزیات کړي او بوټ بیا پیل کړي.",
         "setup_needed": "⚙️ تنظیم ته اړتیا ده: تر اوسه ADMIN_IDS یا ALLOWED_USER_IDS نه دي تنظیم شوي.\nستاسو د ټیلیګرام ID: {id}\nدا په .env فایل کې ADMIN_IDS ته ورزیات کړئ او بوټ بیا پیل کړئ.",
         "ai_not_configured": "⚙️ AI تر اوسه نه دی تنظیم شوی: په .env فایل کې OPENAI_API_KEY نشته.",
@@ -77,10 +78,11 @@ STRINGS: dict[str, dict[str, str]] = {
         "admin_only": "⛔ یوازې مدیران.",
         "suspended": "⛔ ستاسو حساب ځنډول شوی دی. له مالک سره اړیکه ونیسئ.",
         "thinking": "🤔 فکر کوم…",
+        "agents_title": "🤖 د JAXORA AI متخصص ایجنټان (ویب API):",
     },
     "fa": {
         "welcome": "👋 به JAXORA AI خوش آمدید!\nدستیار شخصی هوش مصنوعی شما. پیام، پیام صوتی، سند یا عکس بفرستید.\nبرای دیدن همه دستورها /help را بزنید.",
-        "help": "🤖 دستورهای JAXORA AI:\n/start — شروع\n/help — راهنما\n/status — وضعیت سیستم\n/settings — زبان و تنظیمات\n/ask <پرسش> — از هوش مصنوعی بپرسید\n/search <جستجو> — جستجوی وب (اگر تنظیم شده باشد)\n/memory — حافظه بلندمدت شما\n/tasks — کارهای شما\n/reset — پاک‌کردن گفتگو\n\nمی‌توانید پیام عادی، پیام صوتی، سند (txt/md/pdf) یا عکس هم بفرستید.",
+        "help": "🤖 دستورهای JAXORA AI:\n/start — شروع\n/help — راهنما\n/status — وضعیت سیستم\n/settings — زبان و تنظیمات\n/ask <پرسش> — از هوش مصنوعی بپرسید\n/search <جستجو> — جستجوی وب (اگر تنظیم شده باشد)\n/memory — حافظه بلندمدت شما\n/tasks — کارهای شما\n/reset — پاک‌کردن گفتگو\n/agents — عامل‌های تخصصی هوش مصنوعی\n\nمی‌توانید پیام عادی، پیام صوتی، سند (txt/md/pdf) یا عکس هم بفرستید.",
         "not_authorized": "⛔ شما اجازه استفاده از این ربات را ندارید.\nشناسه تلگرام شما: {id}\nاز مالک بخواهید این شناسه را در فایل .env به ALLOWED_USER_IDS (یا ADMIN_IDS) اضافه کند و ربات را دوباره شروع کند.",
         "setup_needed": "⚙️ نیاز به تنظیم: هنوز ADMIN_IDS یا ALLOWED_USER_IDS تنظیم نشده است.\nشناسه تلگرام شما: {id}\nآن را در فایل .env به ADMIN_IDS اضافه کنید و ربات را دوباره شروع کنید.",
         "ai_not_configured": "⚙️ هوش مصنوعی هنوز تنظیم نشده است: OPENAI_API_KEY در فایل .env نیست.",
@@ -115,6 +117,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "admin_only": "⛔ فقط مدیران.",
         "suspended": "⛔ حساب شما متوقف شده است. با مالک تماس بگیرید.",
         "thinking": "🤔 در حال فکر کردن…",
+        "agents_title": "🤖 عامل‌های تخصصی JAXORA AI (API وب):",
     },
 }
 

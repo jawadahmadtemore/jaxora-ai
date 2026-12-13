@@ -45,3 +45,26 @@ auth endpoints return **503** (never an insecure default).
 - `GET /admin/audit-logs?limit=100`.
 - `GET /admin/feature-flags`, `PUT /admin/feature-flags/{key}` {enabled}.
   Flags: `web_chat`, `registration`, `api_keys` (seeded enabled).
+
+## Documents / RAG (Stage 2; needs OPENAI_API_KEY for embeddings, else 503)
+- `POST /documents/upload` (multipart file: pdf/docx/txt/md,
+  `MAX_UPLOAD_MB` limit, per-plan document quota) → 201 document.
+- `GET /documents`, `GET /documents/{id}` (with chunks),
+  `DELETE /documents/{id}` (chunks cascade). User-isolated (404 others).
+- `POST /documents/search` {query, top_k?} → semantic results with
+  filename, chunk_index, text, cosine score.
+- `POST /documents/ask` {question, top_k?, model?} → answer only from
+  the user's documents + citations; `found: false` when nothing matches.
+- `GET /memory/search?q=` → hybrid semantic+keyword memory search
+  (`mode: hybrid|keyword` reported honestly).
+
+## Multi-agent (Stage 2)
+- `GET /agents` → 8 agents (en/ps/fa names, descriptions, tool lists).
+- `POST /agents/run` {task, agent?, model?} → {run_id, agent, routed_by,
+  status, output, tools_used, approval_id, tokens}. Auto-routing by
+  keyword rules (optional LLM routing via `AGENT_MODEL_ROUTING`).
+  Sensitive actions (deletions) stop the run as `awaiting_approval`.
+- `GET /agents/runs`, `GET /agents/runs/{id}` (steps included).
+- `GET /approvals?status=pending`, `POST /approvals/{id}/approve`
+  (executes + records), `POST /approvals/{id}/reject`.
+  See `docs/RAG_AGENTS.md`.

@@ -13,11 +13,14 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
 
+from app.ai.embeddings import EmbeddingProvider, encode_vector
 from app.ai.router import ModelNotAllowed, ModelRouter, ProviderUnavailable
-from app.database.models import (LANGUAGES, PLANS, ROLES, ApiKey, AuditLog,
-                                 FeatureFlag, RefreshToken, UsageRecord,
-                                 WebConversation, WebMemory, WebMessage,
-                                 WebTask, WebUser, utcnow)
+from app.api.stage2 import build_stage2_router
+from app.database.models import (LANGUAGES, PLANS, ROLES, AgentRun, AgentStep,
+                                 ApiKey, ApprovalRequest, AuditLog, Document,
+                                 DocumentChunk, FeatureFlag, RefreshToken,
+                                 UsageRecord, WebConversation, WebMemory,
+                                 WebMessage, WebTask, WebUser, utcnow)
 from app.security.web import (create_access_token, decode_access_token,
                               hash_password, new_api_key, new_refresh_token,
                               password_policy_error, sha256_hex,
@@ -114,6 +117,7 @@ def aware(dt):
 def build_router(settings, session_factory, ai_client=None) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
     ai = ModelRouter(settings, client=ai_client)
+    embeddings = EmbeddingProvider(settings, client=ai_client)
 
     async def get_session():
         async with session_factory() as session:
@@ -277,7 +281,15 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
             WebTask.user_id == user.id))).all()
         usage = (await session.scalars(select(UsageRecord).where(
             UsageRecord.user_id == user.id))).all()
+        docs = (await session.scalars(select(Document).where(
+            Document.user_id == user.id))).all()
+        runs = (await session.scalars(select(AgentRun).where(
+            AgentRun.user_id == user.id))).all()
         return {"user": user_out(user),
+                "documents": [{"id": d.id, "filename": d.filename,
+                               "chunk_count": d.chunk_count} for d in docs],
+                "agent_runs": [{"id": r.id, "agent": r.agent,
+                                "status": r.status} for r in runs],
                 "conversations": [{"id": c.id, "title": c.title} for c in convs],
                 "messages": [{"id": m.id, "conversation_id": m.conversation_id,
                               "role": m.role, "content": m.content} for m in msgs],
@@ -293,8 +305,9 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
         if not verify_password(body.password, user.password_hash):
             raise HTTPException(401, "Password confirmation failed")
         uid = user.id
-        for model in (WebMessage, WebConversation, WebMemory, WebTask,
-                      ApiKey, RefreshToken):
+        for model in (AgentStep, ApprovalRequest, AgentRun, DocumentChunk,
+                      Document, WebMessage, WebConversation, WebMemory,
+                      WebTask, ApiKey, RefreshToken):
             await session.execute(delete(model).where(model.user_id == uid))
         await session.execute(delete(UsageRecord).where(UsageRecord.user_id == uid))
         await session.delete(user)
@@ -446,10 +459,21 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
         rows = (await session.scalars(query.order_by(WebMemory.id.desc()))).all()
         return [{"id": m.id, "content": m.content} for m in rows]
 
+    async def lazy_embed(mem: WebMemory):
+        """Stage 2 semantic memory: embed on write when configured.
+        Best-effort — keyword search remains the honest fallback."""
+        if embeddings.configured:
+            try:
+                mem.embedding = encode_vector(
+                    await embeddings.embed_one(mem.content))
+            except Exception:
+                mem.embedding = None
+
     @router.post("/memory", status_code=201)
     async def create_memory(body: MemoryIn, session=Depends(get_session),
                             user: WebUser = Depends(current_user)):
         mem = WebMemory(user_id=user.id, content=body.content[:4000])
+        await lazy_embed(mem)
         session.add(mem); await session.commit(); await session.refresh(mem)
         return {"id": mem.id, "content": mem.content}
 
@@ -462,6 +486,7 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
         if mem is None:
             raise HTTPException(404, "Memory not found")
         mem.content = body.content[:4000]
+        await lazy_embed(mem)
         await session.commit()
         return {"id": mem.id, "content": mem.content}
 
@@ -652,6 +677,8 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
             "web_users": await session.scalar(select(func.count(WebUser.id))) or 0,
             "conversations": await session.scalar(select(func.count(WebConversation.id))) or 0,
             "messages": await session.scalar(select(func.count(WebMessage.id))) or 0,
+            "documents": await session.scalar(select(func.count(Document.id))) or 0,
+            "agent_runs": await session.scalar(select(func.count(AgentRun.id))) or 0,
             "input_tokens": int(row[0]), "output_tokens": int(row[1]),
             "total_tokens": int(row[0]) + int(row[1]),
             "cost_usd": round(float(row[2]), 6),
@@ -700,5 +727,10 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
         await session.commit()
         await audit(session, admin.id, "feature_flag_update", f"{key}={body.enabled}")
         return {"key": flag.key, "enabled": flag.enabled, "description": flag.description}
+
+    # ---------- V2 Stage 2: RAG + multi-agent ----------
+    router.include_router(build_stage2_router(
+        settings, ai, current_user, enforce_quota, audit, get_session,
+        embedding_client=ai_client))
 
     return router

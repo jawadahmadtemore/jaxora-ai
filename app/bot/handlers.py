@@ -10,6 +10,7 @@ from aiogram.types import (CallbackQuery, InlineKeyboardButton,
                            InlineKeyboardMarkup, Message)
 
 from app import __version__
+from app.agents.registry import AGENTS
 from app.ai.client import AIClient
 from app.core.config import Settings
 from app.core.i18n import LANGUAGES, t
@@ -118,6 +119,20 @@ def build_router() -> Router:
         gated = await _gate(message, ctx)
         if gated:
             await message.answer(t(gated[1], "help"))
+
+    @router.message(Command("agents"))
+    async def agents_cmd(message: Message, ctx: Context):
+        gated = await _gate(message, ctx)
+        if not gated:
+            return
+        _, lang = gated
+        lines = [t(lang, "agents_title")]
+        for agent in AGENTS.values():
+            name = {"ps": agent.name_ps, "fa": agent.name_fa}.get(lang, agent.name_en)
+            desc = {"ps": agent.description_ps,
+                    "fa": agent.description_fa}.get(lang, agent.description_en)
+            lines.append(f"• {name} ({agent.key}) — {desc}")
+        await _reply(message, "\n".join(lines))
 
     @router.message(Command("status"))
     async def status_cmd(message: Message, ctx: Context):
