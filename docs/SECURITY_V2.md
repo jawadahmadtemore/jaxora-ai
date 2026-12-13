@@ -27,3 +27,13 @@
 - **Not yet:** OAuth login, MFA, email verification, password reset —
   later phases; do not expose registration publicly until then without
   understanding the risk (feature flag `registration` can disable it).
+
+## Frontend token storage (Stage 3)
+
+The Next.js frontend keeps the access token in memory only and the
+refresh token in `localStorage`. Tradeoff: any XSS bug could read the
+refresh token (mitigated by React's escaping, markdown rendering without
+raw HTML, and short access-token life + refresh rotation/reuse
+detection). The planned hardening is an httpOnly, Secure, SameSite
+refresh cookie set by the backend — that needs a backend auth change
+and is scheduled with the Phase 11 security pass, not silently assumed.

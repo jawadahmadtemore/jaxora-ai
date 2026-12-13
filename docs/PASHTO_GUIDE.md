@@ -313,3 +313,55 @@ git push
 **Manual Deploy → Deploy latest commit** ووهئ. که په Render کې پخوانی
 ډیټابېس لرئ، نوي جدولونه په اتومات ډول جوړېږي؛ د بشپړ migration لپاره
 `alembic upgrade head` وچلوئ.
+
+## ۱۱. V2 Stage 3 (2.0.0a3) — وېب‌سایټ (Next.js Frontend)
+
+دا نسخه وېب‌سایټ ور اضافه کوي (`frontend/` فولډر). د Telegram بوټ او
+سرور (backend) همداسې پاتې دي. په وېب‌سایټ کې: لومړۍ پاڼه، بیې،
+ثبت‌نام/ننوتل، خبرې (chat)، اسناد، ایجنټان، حافظه، دندې، تنظیمات
+او د مدیر پاڼه. ژبې ۸ دي؛ پښتو، دري او انګلیسي بشپړې دي، نورې
+ژبې نیمګړې دي او انګلیسي ته راګرځي. تیاره/روښانه بڼه هم شته.
+
+**په Render کې اوس دوه سروسونه دي:**
+۱. `jaxora-ai` — سرور او Telegram بوټ (پخوانی).
+۲. `jaxora-frontend` — نوی وېب‌سایټ (Node).
+
+**ترتیب مهم دی:**
+۱. لومړی سرور ډیپلوې کړئ او لینک یې یاد کړئ، لکه
+   `https://jaxora-ai.onrender.com`
+۲. بیا `jaxora-frontend` سروس جوړ کړئ او دا ارزښت ورکړئ:
+```
+NEXT_PUBLIC_API_URL=https://jaxora-ai.onrender.com
+```
+   (په پای کې `/` مه اچوئ. که دا ارزښت بدل کړئ، بیا ډیپلوې پکار دی.)
+۳. په سرور (`jaxora-ai`) کې دا ارزښت اضافه کړئ او
+   **Manual Deploy** ووهئ، کنه براوزر به API بند کړي:
+```
+CORS_ORIGINS=https://jaxora-frontend.onrender.com
+```
+۴. په سرور کې دا دوه ارزښتونه هم پکار دي (له Stage 1 څخه):
+```
+JWT_SECRET=ستا اوږد پټ کوډ
+ADMIN_EMAILS=ستا ایمیل
+```
+   بیا په وېب‌سایټ کې په هماغه ایمیل ثبت‌نام وکړئ، مدیر به شئ.
+
+یادونه: وړیا سروسونه د ۱۵ دقیقو چوپتیا وروسته ویده کېږي، لومړی
+خلاصول ورو وي. په Render کې SQLite لنډمهاله دی؛ د دایمي ډېټا لپاره
+Neon PostgreSQL وکاروئ. آنلاین تادیه لا نشته — پلان مدیر ټاکي.
+
+**تازه کول او GitHub ته پورته کول:**
+```bash
+cd ~
+unzip -o ~/storage/downloads/JAXORA-AI-v2.0-stage3-update.zip -d ~
+cd ~/JAXORA-AI
+cat VERSION
+ls frontend/package.json frontend/app/page.tsx docs/FRONTEND.md
+git add .
+git diff --cached --name-only | grep -E '^\.env$|\.db$|node_modules|^\.next' && echo "STOP" || echo "OK"
+git commit -m "JAXORA AI v2.0.0a3 Stage 3: Next.js frontend"
+git push
+```
+`cat VERSION` باید `2.0.0a3` وښیي او `OK` باید راشي. بیا په Render کې
+دواړه سروسونه **Manual Deploy → Deploy latest commit** کړئ، او پورته
+`NEXT_PUBLIC_API_URL` او `CORS_ORIGINS` ارزښتونه واچوئ.

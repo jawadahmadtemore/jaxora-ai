@@ -35,3 +35,20 @@ services:
       - key: DEFAULT_LANGUAGE
         value: ps
       # PORT is set automatically by Render; the app binds 0.0.0.0:$PORT.
+      # Frontend origin allowed to call this API (set after the frontend
+      # service exists, e.g. https://jaxora-frontend.onrender.com):
+      - key: CORS_ORIGINS
+        sync: false
+  # --- V2 Stage 3: Next.js frontend (second free web service) ---
+  - type: web
+    name: jaxora-frontend
+    runtime: node
+    plan: free
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      # Public backend URL, no trailing slash
+      # (e.g. https://jaxora-ai.onrender.com):
+      - key: NEXT_PUBLIC_API_URL
+        sync: false

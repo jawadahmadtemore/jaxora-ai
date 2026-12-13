@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.0.0a3 — V2 Stage 3 (Phases 7-8): Next.js frontend + dashboards
+
+- frontend/: Next.js 15 App Router + React 19 + TypeScript + Tailwind 3
+  (pinned versions, package-lock included; build + typecheck pass)
+- Public pages: landing, features, pricing (backend quotas), docs,
+  contact (honest mailto, no fake form), privacy, terms
+- Auth UI: login/register/logout, refresh-token rotation in API client
+  (401 -> refresh once -> retry), honest 503 when JWT_SECRET unset;
+  access token in memory, refresh in localStorage (tradeoff documented)
+- User dashboard: streaming chat workspace (SSE, markdown/code copy,
+  conversation search, model selection, regenerate/copy/export .md,
+  document attach, browser voice input), documents (upload/search/ask
+  with citations), agents (run/history/approvals), memory, tasks,
+  settings (profile/language/usage vs quota/API keys/export/delete,
+  plan display — billing not yet available, labelled honestly)
+- Admin UI basics (role-guarded, backend enforces): stats, users
+  suspend/activate/role/plan, feature flags, audit logs
+- i18n: 8 languages, full en/ps/fa, partial ar/ur/es/fr/de with English
+  fallback; RTL for ps/fa/ar/ur; dark/light theme persisted
+- render.yaml: second free web service jaxora-frontend (rootDir
+  frontend) + CORS_ORIGINS on backend; frontend/Dockerfile for VPS
+- Docs: docs/FRONTEND.md, SECURITY_V2 token-storage note, Pashto guide
+  Stage 3. Backend/Telegram preserved; no new backend endpoints.
+
 ## 2.0.0a2 — V2 Stage 2 (Phases 5-6): RAG + multi-agent
 
 - Phase 5 RAG: document upload (PDF/DOCX/TXT/MD, size/type/quota checks),

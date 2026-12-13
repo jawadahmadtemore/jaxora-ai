@@ -1,8 +1,8 @@
 # JAXORA AI V2 — Migration Plan & Phase Status
 
-Version scheme: Stage 1 shipped as **2.0.0a1**, Stage 2 (Phases 5-6)
-as **2.0.0a2** (alpha backend). V2.0.0 is
-reserved for the release with the web frontend. Telegram bot behavior is
+Version scheme: Stage 1 shipped as **2.0.0a1**, Stage 2 (Phases 5-6) as **2.0.0a2**, Stage 3 (Phases 7-8, Next.js
+frontend + dashboards) as **2.0.0a3**. V2.0.0 is reserved for the
+release after integrations/billing hardening. Telegram bot behavior is
 preserved at every stage; existing `.env` values keep working, new values
 are additive.
 
@@ -14,8 +14,8 @@ are additive.
 | 4 | AI core & model router (provider abstraction, retries, fallback, cost/usage, chat API + SSE, quotas) | ✅ Stage 1 |
 | 5 | Memory & RAG (embeddings, PDF/DOCX/TXT ingestion, chunking, citations, semantic memory; JSON vectors now, pgvector later) | ✅ Stage 2 |
 | 6 | Multi-agent system (8 specialist agents, orchestration, approvals, execution tracking) | ✅ Stage 2 |
-| 7 | Frontend & user dashboard (Next.js/React/TS/Tailwind, 8 languages RTL/LTR, chat workspace, streaming UI) | ⏳ Stage 3 |
-| 8 | Admin dashboard UI (on Stage 1 admin API) | ⏳ Stage 3 |
+| 7 | Frontend & user dashboard (Next.js/React/TS/Tailwind, 8 languages RTL/LTR, chat workspace, streaming UI) | ✅ Stage 3 |
+| 8 | Admin dashboard UI (on Stage 1 admin API) | ✅ Stage 3 (basics) |
 | 9 | Integrations (Gmail/Calendar OAuth, WhatsApp, cloud storage, real web research) | ⏳ Stage 4 |
 | 10 | Billing & developer API (payment provider, subscriptions, invoices, webhooks, SDK) | ⏳ Stage 5 |
 | 11 | Testing & optimization (E2E, load, structured logging, monitoring, Redis/Celery) | ⏳ ongoing |

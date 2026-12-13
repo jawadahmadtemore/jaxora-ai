@@ -73,7 +73,7 @@ def test_health_and_status(settings):
     health = client.get("/health")
     assert health.status_code == 200 and health.json()["status"] == "ok"
     status = client.get("/status").json()
-    assert status["version"] == "2.0.0a2"
+    assert status["version"] == "2.0.0a3"
     assert {p["name"] for p in status["plugins"]} >= {"gmail", "web_search"}
 
 
