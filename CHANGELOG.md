@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.1 — Render env fix
+
+- Fix crash on Render when `ALLOWED_USER_IDS` is empty (or `ADMIN_IDS`
+  is a comma-separated list): list settings now use `NoDecode` so
+  pydantic-settings does not JSON-decode plain env values.
+- Regression test for empty/comma ID env values.
+
 ## 2.0.0 — V2 Stage 5 (Phases 11-12): quality, deployment, auth hardening
 
 - Auth hardening: httpOnly Secure SameSite refresh cookie (access token

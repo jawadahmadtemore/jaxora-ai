@@ -109,3 +109,13 @@ def test_chunk_and_extract():
     assert extract_document_text("a.txt", "سلام".encode()) == "سلام"
     with pytest.raises(ValueError):
         extract_document_text("a.exe", b"x")
+
+
+def test_empty_and_comma_id_env_values(monkeypatch):
+    """Regression: Render empty ALLOWED_USER_IDS crashed pydantic-settings JSON decode."""
+    from app.core.config import Settings
+    monkeypatch.setenv("ALLOWED_USER_IDS", "")
+    monkeypatch.setenv("ADMIN_IDS", "111, 222")
+    s = Settings(_env_file=None)
+    assert s.allowed_user_ids == []
+    assert s.admin_ids == [111, 222]

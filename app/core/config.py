@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Annotated
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEFAULT_DATABASE_URL = "sqlite+aiosqlite:///./jaxora.db"
 
@@ -55,8 +56,8 @@ class Settings(BaseSettings):
 
     # Telegram
     telegram_bot_token: str = ""
-    admin_ids: list[int] = Field(default_factory=list)
-    allowed_user_ids: list[int] = Field(default_factory=list)
+    admin_ids: Annotated[list[int], NoDecode] = Field(default_factory=list)
+    allowed_user_ids: Annotated[list[int], NoDecode] = Field(default_factory=list)
 
     # OpenAI
     openai_api_key: str = ""

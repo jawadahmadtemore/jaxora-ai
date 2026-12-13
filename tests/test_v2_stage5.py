@@ -86,7 +86,7 @@ def auth(tokens):
 def test_health_deep_metrics_request_id():
     c, _, _ = make_client()
     r = c.get("/health")
-    assert r.json()["version"] == "2.0.0"
+    assert r.json()["version"] == "2.0.1"
     assert r.headers.get("x-request-id")
     r2 = c.get("/health", headers={"X-Request-ID": "my-id-123"})
     assert r2.headers["x-request-id"] == "my-id-123"
@@ -101,7 +101,7 @@ def test_health_deep_metrics_request_id():
     m = c.get("/metrics")
     assert m.status_code == 200
     assert "jaxora_http_requests_total" in m.text
-    assert 'jaxora_build_info{version="2.0.0"} 1' in m.text
+    assert 'jaxora_build_info{version="2.0.1"} 1' in m.text
 
 
 def test_json_logging_and_sentry_guards():
