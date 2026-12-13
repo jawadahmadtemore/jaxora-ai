@@ -23,6 +23,11 @@ services:
       - key: DATABASE_URL
         sync: false
       # Plain settings (safe to keep here):
+      # V2 web auth (generate a long random secret, dashboard only):
+      - key: JWT_SECRET
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
       - key: OPENAI_MODEL
         value: gpt-4o-mini
       - key: OPENAI_TRANSCRIPTION_MODEL

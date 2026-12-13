@@ -207,3 +207,56 @@ python main.py
 همداسې چلېږي او بوټ به ۲۴ ساعته ویښ وي. دا به جلا پړاو وي؛
 اوس یوازې GitHub او Render بس دي.
 
+
+## ۹. V2 Stage 1 (2.0.0a1) — د ویب بنسټ
+
+دا نسخه د Telegram بوټ نه بدلوي؛ یوازې د ویب پلیټفارم شاته برخه
+(backend) ور اضافه کوي: د ویب کارن نوم‌لیکنه/ننوتل، Admin API،
+Chat API او د استعمال (usage/quota) سیستم. ویب پاڼه (frontend)،
+RAG او Multi-Agent به په راتلونکو پړاوونو کې راځي.
+
+**نوي Environment Variables** (هر یو جلا؛ په Render کې یې هم اضافه کړئ،
+په ځانګړي ډول `JWT_SECRET` — بې له هغه ویب ننوتل کار نه کوي):
+```
+JWT_SECRET=دلته_خپل_اوږد_راز_واچوئ
+JWT_ACCESS_MINUTES=30
+REFRESH_TOKEN_DAYS=30
+ADMIN_EMAILS=ستاسو_ایمیل
+CORS_ORIGINS=
+API_RATE_LIMIT_PER_MINUTE=120
+AI_MODELS=
+AI_FALLBACK_MODEL=
+AI_RETRY_ATTEMPTS=2
+AI_INPUT_PRICE_PER_1K=0.00015
+AI_OUTPUT_PRICE_PER_1K=0.0006
+QUOTA_FREE_TOKENS=100000
+QUOTA_FREE_MESSAGES=200
+QUOTA_PRO_TOKENS=1000000
+QUOTA_PRO_MESSAGES=2000
+QUOTA_BUSINESS_TOKENS=5000000
+QUOTA_BUSINESS_MESSAGES=10000
+QUOTA_ENTERPRISE_TOKENS=0
+QUOTA_ENTERPRISE_MESSAGES=0
+```
+د `JWT_SECRET` جوړولو لپاره په Termux کې:
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+جوړ شوی راز یوازې په `.env` یا Render کې واچوئ — په چټ او GitHub کې یې مه لېږئ.
+
+**تازه کول او GitHub ته پورته کول:**
+```bash
+cd ~
+unzip -o ~/storage/downloads/JAXORA-AI-v2.0-stage1-update.zip -d ~
+cd ~/JAXORA-AI
+cat VERSION
+ls docs/AUDIT_V2.md app/api/v1.py
+pip install -r requirements.txt
+python -m pytest -q
+git add .
+git diff --cached --name-only | grep -E '^\.env$|\.db$' && echo "STOP" || echo "OK"
+git commit -m "JAXORA AI v2.0.0a1 Stage 1 backend"
+git push
+```
+`cat VERSION` باید `2.0.0a1` وښیي. بیا په Render کې `JWT_SECRET` او
+`ADMIN_EMAILS` اضافه کړئ او **Manual Deploy** ووهئ.

@@ -83,6 +83,27 @@ class Settings(BaseSettings):
     # Optional web search (real only when a key is configured)
     tavily_api_key: str = ""
 
+    # --- V2 web platform (Stage 1) ---
+    jwt_secret: str = ""  # env JWT_SECRET; empty = web auth returns 503
+    jwt_access_minutes: int = 30
+    refresh_token_days: int = 30
+    cors_origins: str = ""
+    admin_emails: str = ""  # comma-separated; these emails get admin role
+    api_rate_limit_per_minute: int = 120  # comma-separated allowlist, empty = no CORS
+    ai_models: str = ""  # comma-separated allowlist; empty = [OPENAI_MODEL]
+    ai_fallback_model: str = ""
+    ai_retry_attempts: int = 2
+    ai_input_price_per_1k: float = 0.00015  # estimate only, USD
+    ai_output_price_per_1k: float = 0.0006  # estimate only, USD
+    quota_free_tokens: int = 100000
+    quota_free_messages: int = 200
+    quota_pro_tokens: int = 1000000
+    quota_pro_messages: int = 2000
+    quota_business_tokens: int = 5000000
+    quota_business_messages: int = 10000
+    quota_enterprise_tokens: int = 0  # 0 = unlimited
+    quota_enterprise_messages: int = 0
+
     # Limits / retention
     rate_limit_per_minute: int = 20
     max_input_chars: int = 8000
@@ -113,6 +134,22 @@ class Settings(BaseSettings):
             if "api_host" not in self.model_fields_set:
                 self.api_host = "0.0.0.0"
         return self
+
+    @property
+    def allowed_models(self) -> list[str]:
+        models=[m.strip() for m in self.ai_models.split(",") if m.strip()]
+        if self.openai_model not in models:
+            models.insert(0, self.openai_model)
+        return models
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    def plan_quota(self, plan: str) -> tuple[int,int]:
+        plan=(plan or "free").lower()
+        return (getattr(self, f"quota_{plan}_tokens", self.quota_free_tokens),
+                getattr(self, f"quota_{plan}_messages", self.quota_free_messages))
 
     @property
     def auth_configured(self) -> bool:
