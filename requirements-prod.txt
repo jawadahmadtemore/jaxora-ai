@@ -1,0 +1,4 @@
+# Production extras (VPS / PostgreSQL). Kept separate because asyncpg needs
+# compilation on some Android/Termux setups; V1 local use is SQLite.
+-r requirements.txt
+asyncpg>=0.29,<1

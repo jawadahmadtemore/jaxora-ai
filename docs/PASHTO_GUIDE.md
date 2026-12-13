@@ -1,0 +1,142 @@
+# JAXORA AI — د Termux لارښود (پښتو)
+
+## ۱. نصبول (له ZIP څخه)
+
+ZIP فایل ډاونلوډ کړئ، بیا په Termux کې دا ټول بلاک کاپي او پېسټ کړئ:
+
+```bash
+cd ~
+pkg update -y && pkg install -y python unzip git
+cp ~/storage/downloads/JAXORA-AI-v1.0.0.zip ~/
+unzip -o JAXORA-AI-v1.0.0.zip
+cd JAXORA-AI
+cat VERSION
+ls docs/PASHTO_GUIDE.md app/bot/handlers.py
+pip install -r requirements.txt
+```
+
+که `VERSION` کې `1.0.0` ښکاره شي، استخراج سم شوی دی.
+
+## ۲. د .env فایل جوړول (ټول ارزښتونه جلا جلا)
+
+لومړی په ټیلیګرام کې له **@BotFather** څخه بوټ جوړ کړئ او ټوکن واخلئ.
+خپل د ټیلیګرام ID د **@userinfobot** څخه واخلئ.
+د OpenAI کیلي له OpenAI ویب‌سایټ څخه واخلئ.
+
+بیا دا بلاک کاپي کړئ او خپل ارزښتونه پکې واچوئ (هر ارزښت جلا کرښه ده):
+
+```bash
+cd ~/JAXORA-AI
+cat > .env <<'EOF'
+TELEGRAM_BOT_TOKEN=PASTE_YOUR_BOT_TOKEN_HERE
+ADMIN_IDS=PASTE_YOUR_TELEGRAM_ID_HERE
+ALLOWED_USER_IDS=
+OPENAI_API_KEY=PASTE_YOUR_OPENAI_KEY_HERE
+OPENAI_MODEL=gpt-4o-mini
+OPENAI_TRANSCRIPTION_MODEL=gpt-4o-mini-transcribe
+DATABASE_URL=sqlite+aiosqlite:///./jaxora.db
+API_HOST=127.0.0.1
+API_PORT=8000
+TAVILY_API_KEY=
+DEFAULT_LANGUAGE=ps
+RATE_LIMIT_PER_MINUTE=20
+MAX_INPUT_CHARS=8000
+MEMORY_RETENTION_DAYS=0
+EOF
+python scripts/check_env.py
+```
+
+⚠️ خپل ټوکن او کیلي هېڅکله په چټ کې مه لېږئ او GitHub ته یې مه پورته کوئ.
+یوازې په .env فایل کې یې کېږدئ.
+
+## ۳. چلول او ازمېښت
+
+```bash
+cd ~/JAXORA-AI
+python main.py
+```
+
+بیا په ټیلیګرام کې خپل بوټ ته لاړ شئ او دا وازمویئ:
+
+```
+/start
+/help
+/status
+/ask سلام، ته څوک یې؟
+/memory add زه شین چای خوښوم
+/memory
+/tasks add کتاب ولوله
+/tasks
+```
+
+غږیز پیغام، سند (txt/md/pdf) او عکس هم لېږلی شئ.
+د بندولو لپاره په Termux کې `Ctrl + C` ووهئ.
+
+یوازې بوټ: `python main.py --bot-only`
+یوازې API: `python main.py --api-only` (بیا په براوزر کې http://127.0.0.1:8000/health)
+
+ازموینې (ټېسټونه):
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+## ۴. GitHub ته پورته کول (شخصي / Private ذخیره)
+
+۱. په GitHub ویب‌سایټ کې نوې ذخیره جوړه کړئ: نوم `jaxora-ai`، **Private** وټاکئ،
+README مه ورزیاتوئ (تشه ذخیره).
+۲. بیا په Termux کې دا بلاک کاپي کړئ (خپل کارن‌نوم واچوئ):
+
+```bash
+cd ~/JAXORA-AI
+cat VERSION
+git init
+git add .
+git status
+git commit -m "JAXORA AI v1.0.0"
+git branch -M main
+git remote add origin https://github.com/YOUR_GITHUB_USERNAME/jaxora-ai.git
+git push -u origin main
+```
+
+⚠️ مخکې له `git commit` څخه وګورئ چې `.env` او `jaxora.db` په `git status` کې
+نه ښکاري. که ښکاره شي، مه یې پورته کوئ.
+
+## ۵. تازه کول (Update)
+
+۱. نوی ZIP ډاونلوډ کړئ (نوم یې له پخواني څخه جلا وي، لکه `JAXORA-AI-v1.1.0.zip`).
+۲. خپل `.env` او `jaxora.db` وساتئ — دا ستاسو تنظیمات او معلومات دي:
+
+```bash
+cd ~
+cp JAXORA-AI/.env ~/jaxora-env-backup
+cp JAXORA-AI/jaxora.db ~/jaxora-db-backup 2>/dev/null || true
+cp ~/storage/downloads/JAXORA-AI-v1.1.0.zip ~/
+unzip -o JAXORA-AI-v1.1.0.zip
+cd JAXORA-AI
+cat VERSION
+cp ~/jaxora-env-backup .env
+cp ~/jaxora-db-backup jaxora.db 2>/dev/null || true
+pip install -r requirements.txt
+python main.py
+```
+
+## ۶. بېرته ګرځېدل (Rollback)
+
+که نوې نسخه کار ونه کړي، پخوانی ZIP بیا استخراج کړئ او خپل ساتل شوی
+`.env` او `jaxora.db` بېرته ور واچوئ:
+
+```bash
+cd ~
+unzip -o JAXORA-AI-v1.0.0.zip
+cd JAXORA-AI
+cat VERSION
+cp ~/jaxora-env-backup .env
+cp ~/jaxora-db-backup jaxora.db 2>/dev/null || true
+pip install -r requirements.txt
+python main.py
+```
+
+که GitHub کاروئ: `git log --oneline` وګورئ او پخواني کمېټ ته
+`git checkout <commit>` وکړئ.
