@@ -39,6 +39,38 @@ services:
       # service exists, e.g. https://jaxora-frontend.onrender.com):
       - key: CORS_ORIGINS
         sync: false
+      # --- V2 Stage 4: integrations + billing (all optional; each
+      # feature reports not_configured until its values are set) ---
+      - key: INTEGRATION_ENCRYPTION_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # https://jaxora-ai.onrender.com/api/v1/integrations/google/callback
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRICE_PRO
+        sync: false
+      - key: STRIPE_PRICE_BUSINESS
+        sync: false
+      - key: STRIPE_PRICE_ENTERPRISE
+        sync: false
+      # https://jaxora-frontend.onrender.com
+      - key: FRONTEND_URL
+        sync: false
   # --- V2 Stage 3: Next.js frontend (second free web service) ---
   - type: web
     name: jaxora-frontend

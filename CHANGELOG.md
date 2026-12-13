@@ -1,5 +1,36 @@
 # Changelog
 
+## 2.0.0a4 — V2 Stage 4 (Phases 9-10): integrations + billing + developer API
+
+- Google OAuth (authorization code, hashed single-use state, Fernet-
+  encrypted tokens at rest, auto-refresh): Gmail list/read/send
+  (confirm required), Calendar list/create; honest 503/409 when not
+  configured/connected. Disconnect deletes stored tokens.
+- WhatsApp Business Cloud API: admin-only send (confirm required),
+  webhook verification + X-Hub-Signature-256 validation, inbound
+  messages stored/deduplicated, optional AI auto-reply (default off).
+- Agent tools gmail_search/calendar_list/calendar_create (honest error
+  when Google not connected); gmail_send/whatsapp_send are sensitive
+  tools behind the human-approval flow.
+- Stripe billing via provider abstraction (direct HTTPS, no SDK):
+  plans/checkout/customer portal/subscription/invoices, webhook HMAC
+  signature verification, idempotent event handling, plan
+  upgrade/downgrade, subscription.changed developer webhook. Without
+  keys: honest 503, UI shows not-configured, no payment taken.
+- Developer webhooks: CRUD, shown-once secret (hash stored), HMAC
+  signed deliveries with bounded retries + delivery log, events
+  chat.completed/document.uploaded/agent.completed/
+  subscription.changed; private-IP URLs rejected.
+- API key scopes (chat/documents/agents/read) enforced for X-API-Key
+  requests; legacy keys keep full access; JWT unaffected.
+- Frontend: /dashboard/integrations, /dashboard/billing,
+  /dashboard/developer pages; pricing checkout buttons with honest
+  not-configured state; settings API-key scope picker; en/ps/fa
+  strings. Frontend build passes (20 routes).
+- Alembic 0004; new dep cryptography. Docs:
+  docs/INTEGRATIONS_BILLING.md (Google/Meta/Stripe setup), API_V2
+  additions, Pashto guide Stage 4, render.yaml new sync:false vars.
+
 ## 2.0.0a3 — V2 Stage 3 (Phases 7-8): Next.js frontend + dashboards
 
 - frontend/: Next.js 15 App Router + React 19 + TypeScript + Tailwind 3

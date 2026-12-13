@@ -107,6 +107,9 @@ export function DashboardNav() {
     ["/dashboard/agents", t("agents")],
     ["/dashboard/memory", t("memory")],
     ["/dashboard/tasks", t("tasks")],
+    ["/dashboard/integrations", t("integrations")],
+    ["/dashboard/billing", t("billing")],
+    ["/dashboard/developer", t("developer")],
     ["/dashboard/settings", t("settings")],
   ];
   if (user?.role === "admin") items.push(["/dashboard/admin", t("admin")]);

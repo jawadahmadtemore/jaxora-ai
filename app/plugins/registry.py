@@ -1,6 +1,8 @@
-"""Plugin registry. Gmail/WhatsApp/Calendar/File are honest placeholders in V1
-(structure + config + permissions documented; no fake API calls).
-Web Search is real when TAVILY_API_KEY is set. See docs/ARCHITECTURE.md."""
+"""Plugin registry. Stage 4: Gmail/Google Calendar (Google OAuth) and
+WhatsApp Business are real when configured (app/integrations/); Web
+Search is real when TAVILY_API_KEY is set. File Management remains a
+structured placeholder. Nothing simulates success.
+See docs/INTEGRATIONS_BILLING.md."""
 from __future__ import annotations
 
 import httpx
@@ -8,12 +10,17 @@ import httpx
 from app.plugins.base import Plugin
 
 PLUGINS: dict[str, Plugin] = {
-    "gmail": Plugin("gmail", "Gmail read/send (planned V1.2). Needs Google OAuth client + refresh token.",
-                    ["gmail_client_id", "gmail_client_secret"], ["mail.read", "mail.send"]),
-    "whatsapp": Plugin("whatsapp", "WhatsApp Business Cloud API (planned V1.3). Needs Meta app + phone number id + token.",
-                       ["whatsapp_token", "whatsapp_phone_number_id"], ["whatsapp.send"]),
-    "google_calendar": Plugin("google_calendar", "Google Calendar (planned). Needs Google OAuth.",
-                              ["google_calendar_credentials"], ["calendar.read", "calendar.write"]),
+    "gmail": Plugin("gmail", "Gmail read/send via Google OAuth (Stage 4).",
+                    ["google_client_id", "google_client_secret",
+                     "google_redirect_uri", "integration_encryption_key"],
+                    ["mail.read", "mail.send"], implemented=True),
+    "whatsapp": Plugin("whatsapp", "WhatsApp Business Cloud API (Stage 4).",
+                       ["whatsapp_access_token", "whatsapp_phone_number_id"],
+                       ["whatsapp.send"], implemented=True),
+    "google_calendar": Plugin("google_calendar", "Google Calendar via Google OAuth (Stage 4).",
+                              ["google_client_id", "google_client_secret",
+                               "google_redirect_uri", "integration_encryption_key"],
+                              ["calendar.read", "calendar.write"], implemented=True),
     "web_search": Plugin("web_search", "Real web search via Tavily when TAVILY_API_KEY is set.",
                          ["tavily_api_key"], ["web.search"], implemented=True),
     "file_management": Plugin("file_management", "Managed file storage (planned). V1 handles Telegram documents directly.",

@@ -17,6 +17,7 @@ from app.ai.router import ModelNotAllowed, ProviderUnavailable
 from app.database.models import (AgentRun, AgentStep, ApprovalRequest,
                                  Document, DocumentChunk, UsageRecord,
                                  WebMemory, WebUser, utcnow)
+from app.integrations.webhooks import fire_event
 from app.rag import service as rag
 
 
@@ -38,7 +39,8 @@ class AgentRunIn(BaseModel):
 
 
 def build_stage2_router(settings, ai, current_user, enforce_quota, audit,
-                        get_session, embedding_client=None) -> APIRouter:
+                        get_session, embedding_client=None,
+                        http_client=None) -> APIRouter:
     router = APIRouter()
     embeddings = EmbeddingProvider(settings, client=embedding_client)
     router.state_embeddings = embeddings  # exposed for memory endpoints
@@ -81,6 +83,9 @@ def build_stage2_router(settings, ai, current_user, enforce_quota, audit,
             raise HTTPException(422, str(exc))
         await audit(session, user.id, "document_uploaded",
                     f"{doc.filename} chunks={doc.chunk_count}")
+        await fire_event(session, settings, user.id, "document.uploaded",
+                         {"document_id": doc.id, "filename": doc.filename,
+                          "chunk_count": doc.chunk_count}, client=http_client)
         return rag.document_out(doc)
 
     @router.get("/documents")
@@ -226,7 +231,8 @@ def build_stage2_router(settings, ai, current_user, enforce_quota, audit,
             result = await orchestrator.run_agent(
                 session, settings, ai, embeddings, web_user_id=user.id,
                 language=user.language, task=body.task,
-                agent_key=body.agent, model=body.model)
+                agent_key=body.agent, model=body.model,
+                http_client=http_client)
         except ProviderUnavailable as exc:
             raise HTTPException(503, str(exc))
         except ModelNotAllowed as exc:
@@ -235,6 +241,10 @@ def build_stage2_router(settings, ai, current_user, enforce_quota, audit,
             raise HTTPException(422, str(exc))
         await audit(session, user.id, "agent_run",
                     f"agent={result['agent']} status={result['status']}")
+        if result["status"] == "completed":
+            await fire_event(session, settings, user.id, "agent.completed",
+                             {"run_id": result["run_id"],
+                              "agent": result["agent"]}, client=http_client)
         return result
 
     def run_out(run: AgentRun) -> dict:
@@ -304,7 +314,8 @@ def build_stage2_router(settings, ai, current_user, enforce_quota, audit,
         approval.status = "approved"
         approval.decided_at = utcnow()
         await session.commit()
-        result = await orchestrator.execute_approved_action(session, approval)
+        result = await orchestrator.execute_approved_action(
+            session, approval, settings=settings, http_client=http_client)
         approval.status = "failed" if "error" in result else "executed"
         approval.result = json.dumps(result, ensure_ascii=False)
         await session.commit()

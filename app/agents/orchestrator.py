@@ -18,6 +18,9 @@ from app.ai.router import ModelRouter, ProviderUnavailable
 from app.core.config import Settings
 from app.database.models import (AgentRun, AgentStep, ApprovalRequest,
                                  UsageRecord, WebMemory, WebTask, utcnow)
+from app.integrations import google as google_svc
+from app.integrations import whatsapp as whatsapp_svc
+from app.integrations.google import IntegrationError
 from app.plugins.registry import web_search as tavily_search
 from app.rag import service as rag
 from app.tools.builtin import current_datetime, safe_calculate
@@ -39,7 +42,7 @@ async def _record_step(session, run, index, kind, name, status="ok",
 
 async def dispatch_agent_tool(name, arguments, *, session, settings: Settings,
                               embeddings: EmbeddingProvider,
-                              web_user_id: int) -> dict:
+                              web_user_id: int, http_client=None) -> dict:
     """Execute one non-sensitive agent tool, scoped to the web user.
     Failures return {"error": ...} honestly."""
     try:
@@ -92,6 +95,29 @@ async def dispatch_agent_tool(name, arguments, *, session, settings: Settings,
                 return {"error": "web search is not configured: "
                                  "set TAVILY_API_KEY"}
             return {"results": await tavily_search(settings, str(args["query"]))}
+        if name in ("gmail_search", "calendar_list", "calendar_create"):
+            if not settings.google_configured:
+                return {"error": "Google integration is not configured: set "
+                                 "GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI"}
+            try:
+                _, token = await google_svc.ensure_google_token(
+                    session, settings, web_user_id, client=http_client)
+                if name == "gmail_search":
+                    return {"messages": await google_svc.gmail_list(
+                        token, query=str(args.get("query", "")),
+                        max_results=int(args.get("max_results") or 10),
+                        client=http_client)}
+                if name == "calendar_list":
+                    return {"events": await google_svc.calendar_list(
+                        token, max_results=int(args.get("max_results") or 10),
+                        client=http_client)}
+                return {"event": await google_svc.calendar_create(
+                    token, str(args["summary"]), str(args["start"]),
+                    str(args["end"]),
+                    description=str(args.get("description", "")),
+                    client=http_client)}
+            except IntegrationError as exc:
+                return {"error": exc.message}
         return {"error": f"unknown tool: {name}"}
     except EmbeddingsNotConfigured as exc:
         return {"error": str(exc)}
@@ -120,7 +146,7 @@ async def classify_with_model(router: ModelRouter, model: str, task: str) -> str
 async def run_agent(session, settings: Settings, router: ModelRouter,
                     embeddings: EmbeddingProvider, *, web_user_id: int,
                     language: str, task: str, agent_key: str | None = None,
-                    model: str | None = None) -> dict:
+                    model: str | None = None, http_client=None) -> dict:
     if not router.provider.configured:
         raise ProviderUnavailable("OPENAI_API_KEY is not configured")
     chosen_model = router.resolve_model(model)
@@ -202,7 +228,7 @@ async def run_agent(session, settings: Settings, router: ModelRouter,
                     result = await dispatch_agent_tool(
                         call.name, call.arguments, session=session,
                         settings=settings, embeddings=embeddings,
-                        web_user_id=web_user_id)
+                        web_user_id=web_user_id, http_client=http_client)
                     await _record_step(
                         session, run, step_index, "tool", call.name,
                         status="failed" if "error" in result else "ok",
@@ -256,7 +282,9 @@ async def run_agent(session, settings: Settings, router: ModelRouter,
             "input_tokens": in_tok, "output_tokens": out_tok}
 
 
-async def execute_approved_action(session, approval: ApprovalRequest) -> dict:
+async def execute_approved_action(session, approval: ApprovalRequest,
+                                  settings: Settings | None = None,
+                                  http_client=None) -> dict:
     """Execute a sensitive action after human approval. User-scoped."""
     args = json.loads(approval.arguments or "{}")
     user_id = approval.user_id
@@ -281,4 +309,24 @@ async def execute_approved_action(session, approval: ApprovalRequest) -> dict:
         if not ok:
             return {"error": "document not found"}
         return {"deleted": True, "document_id": int(args["document_id"])}
+    if approval.action == "gmail_send":
+        if settings is None or not settings.google_configured:
+            return {"error": "Google integration is not configured"}
+        try:
+            _, token = await google_svc.ensure_google_token(
+                session, settings, user_id, client=http_client)
+            return await google_svc.gmail_send(
+                token, str(args["to"]), str(args.get("subject", "")),
+                str(args["body"]), client=http_client)
+        except IntegrationError as exc:
+            return {"error": exc.message}
+    if approval.action == "whatsapp_send":
+        if settings is None:
+            return {"error": "WhatsApp is not configured"}
+        try:
+            return await whatsapp_svc.send_text(
+                settings, str(args["to"]), str(args["text"]),
+                client=http_client)
+        except IntegrationError as exc:
+            return {"error": exc.message}
     return {"error": f"unknown action: {approval.action}"}

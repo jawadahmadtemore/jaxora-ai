@@ -1,7 +1,8 @@
 # JAXORA AI V2 — Migration Plan & Phase Status
 
 Version scheme: Stage 1 shipped as **2.0.0a1**, Stage 2 (Phases 5-6) as **2.0.0a2**, Stage 3 (Phases 7-8, Next.js
-frontend + dashboards) as **2.0.0a3**. V2.0.0 is reserved for the
+frontend + dashboards) as **2.0.0a3**, Stage 4 (Phases 9-10,
+integrations + billing/developer API) as **2.0.0a4**. V2.0.0 is reserved for the
 release after integrations/billing hardening. Telegram bot behavior is
 preserved at every stage; existing `.env` values keep working, new values
 are additive.
@@ -16,8 +17,8 @@ are additive.
 | 6 | Multi-agent system (8 specialist agents, orchestration, approvals, execution tracking) | ✅ Stage 2 |
 | 7 | Frontend & user dashboard (Next.js/React/TS/Tailwind, 8 languages RTL/LTR, chat workspace, streaming UI) | ✅ Stage 3 |
 | 8 | Admin dashboard UI (on Stage 1 admin API) | ✅ Stage 3 (basics) |
-| 9 | Integrations (Gmail/Calendar OAuth, WhatsApp, cloud storage, real web research) | ⏳ Stage 4 |
-| 10 | Billing & developer API (payment provider, subscriptions, invoices, webhooks, SDK) | ⏳ Stage 5 |
+| 9 | Integrations (Gmail/Calendar OAuth, WhatsApp, web search; cloud storage later) | ✅ Stage 4 |
+| 10 | Billing & developer API (Stripe provider, subscriptions, invoices, webhooks, API key scopes; SDK later) | ✅ Stage 4 |
 | 11 | Testing & optimization (E2E, load, structured logging, monitoring, Redis/Celery) | ⏳ ongoing |
 | 12 | Production deployment (Hostinger VPS, TLS, backups, CI/CD hardening) | ⏳ final |
 

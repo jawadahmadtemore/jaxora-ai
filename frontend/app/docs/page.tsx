@@ -14,7 +14,11 @@ const ENDPOINTS: [string, string][] = [
   ["POST /api/v1/documents/ask", "Ask documents, cited answer"],
   ["POST /api/v1/agents/run", "Run a specialized agent"],
   ["GET /api/v1/usage", "Plan, quota and token usage"],
-  ["POST /api/v1/api-keys", "Create a developer API key (shown once)"],
+  ["POST /api/v1/api-keys", "Create a developer API key with scopes (shown once)"],
+  ["GET /api/v1/integrations", "Google / WhatsApp / search / billing status"],
+  ["GET /api/v1/integrations/google/connect", "Start Google OAuth (Gmail + Calendar)"],
+  ["POST /api/v1/billing/checkout", "Stripe checkout for a plan upgrade"],
+  ["POST /api/v1/webhooks", "Register a developer webhook (signed deliveries)"],
 ];
 
 export default function Docs() {

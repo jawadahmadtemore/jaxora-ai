@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, clearTokens } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { LANGUAGES, type ApiKeyItem, type Language, type Usage } from "@/lib/types";
+import { API_KEY_SCOPES, LANGUAGES, type ApiKeyItem, type Language, type Usage } from "@/lib/types";
 import { btn, btnGhost, card, ErrorBox, input, QuotaBar, Spinner } from "@/components/ui";
 
 export default function SettingsPage() {
@@ -15,6 +15,7 @@ export default function SettingsPage() {
   const [usage, setUsage] = useState<Usage | null>(null);
   const [keys, setKeys] = useState<ApiKeyItem[]>([]);
   const [keyName, setKeyName] = useState("default");
+  const [scopes, setScopes] = useState<string[]>(["chat", "read"]);
   const [newKey, setNewKey] = useState("");
   const [password, setPassword] = useState("");
   const [notice, setNotice] = useState("");
@@ -49,7 +50,7 @@ export default function SettingsPage() {
     setError("");
     try {
       const res = await api<{ api_key: string }>("/api-keys", {
-        method: "POST", body: { name: keyName || "default" },
+        method: "POST", body: { name: keyName || "default", scopes },
       });
       setNewKey(res.api_key);
       await load();
@@ -110,7 +111,9 @@ export default function SettingsPage() {
         <button className={btn} onClick={() => saveProfile()}>{t("save")}</button>
         <p className="text-sm">
           {t("plan")}: <strong className="capitalize">{user.plan}</strong>
-          <span className="ms-2 text-slate-500">{t("billing_soon")}</span>
+          <a className="ms-2 text-brand-600 underline" href="/dashboard/billing">
+            {t("billing")}
+          </a>
         </p>
       </section>
 
@@ -134,6 +137,17 @@ export default function SettingsPage() {
             onChange={(e) => setKeyName(e.target.value)} />
           <button className={btn} onClick={createKey}>{t("create_key")}</button>
         </div>
+        <div className="flex flex-wrap gap-3 text-sm">
+          <span>{t("scopes")}:</span>
+          {API_KEY_SCOPES.map((scope) => (
+            <label key={scope} className="flex items-center gap-1" dir="ltr">
+              <input type="checkbox" checked={scopes.includes(scope)}
+                onChange={() => setScopes(scopes.includes(scope)
+                  ? scopes.filter((x) => x !== scope) : [...scopes, scope])} />
+              {scope}
+            </label>
+          ))}
+        </div>
         {newKey && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm">
             <p className="font-medium">{t("key_once")}</p>
@@ -149,6 +163,9 @@ export default function SettingsPage() {
             <li key={k.id} className="flex flex-wrap items-center gap-2">
               <span>{k.name}</span>
               <code dir="ltr" className="text-slate-500">{k.prefix}…</code>
+              <span className="text-slate-500" dir="ltr">
+                {(k.scopes || []).join(", ")}
+              </span>
               {k.revoked
                 ? <span className="text-red-500">revoked</span>
                 : <button className={btnGhost + " ms-auto"}

@@ -364,4 +364,4 @@ def test_migration_0003_on_temp_sqlite(tmp_path):
     columns = {r[1] for r in conn.execute("PRAGMA table_info(web_memories)")}
     assert "embedding" in columns
     version = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-    assert version[0] == "0003_v2_stage2"
+    assert version[0] >= "0003_v2_stage2"  # head moved on in Stage 4

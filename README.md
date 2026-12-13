@@ -1,14 +1,15 @@
 # JAXORA AI
 
-Advanced modular autonomous AI agent — V2.0.0a3 (Stage 3: Next.js web frontend).
+Advanced modular autonomous AI agent — V2.0.0a4 (Stage 4: integrations + billing).
 
 A personal AI assistant controlled through Telegram (Pashto / Dari / English),
 V2 Stage 1 added the web platform backend (auth, AI core, chat API);
 Stage 2 added RAG document knowledge + semantic memory and a multi-agent
-system; Stage 3 adds the Next.js web frontend (landing, auth, chat
-workspace, documents, agents, memory, tasks, settings, admin) in
-`frontend/` — without rewriting the Telegram bot. See
-[docs/FRONTEND.md](docs/FRONTEND.md).
+system; Stage 3 added the Next.js web frontend in `frontend/`; Stage 4
+adds real integrations (Google OAuth Gmail/Calendar, WhatsApp Business),
+Stripe billing, developer webhooks and API key scopes — each reporting
+`not_configured` honestly until the owner's credentials are set. See
+[docs/INTEGRATIONS_BILLING.md](docs/INTEGRATIONS_BILLING.md).
 
 ## Features (Telegram, V1 — preserved)
 
@@ -25,8 +26,9 @@ workspace, documents, agents, memory, tasks, settings, admin) in
   audit log, usage log, prompt-injection guardrails
 - Optional real web search via Tavily (`TAVILY_API_KEY`); without a key the
   bot honestly says search is not configured — it never fakes results
-- Plugin architecture with honest status reporting (Gmail, WhatsApp,
-  Google Calendar, File Management are structured placeholders in V1)
+- Plugin architecture with honest status reporting (Stage 4: Gmail,
+  Google Calendar and WhatsApp are real when configured; File
+  Management remains a structured placeholder)
 - FastAPI health/status API running alongside the bot
 - SQLite locally (Termux-friendly), PostgreSQL-ready for production
   (`requirements-prod.txt`), Alembic migrations, Docker-compatible
@@ -96,10 +98,11 @@ ephemeral — use Neon PostgreSQL for permanent memory/tasks. For a VPS
 - [docs/PASHTO_GUIDE.md](docs/PASHTO_GUIDE.md) — Pashto Termux guide
 - [docs/RAG_AGENTS.md](docs/RAG_AGENTS.md) — RAG + multi-agent (Stage 2)
 - [docs/FRONTEND.md](docs/FRONTEND.md) — Next.js frontend (Stage 3)
+- [docs/INTEGRATIONS_BILLING.md](docs/INTEGRATIONS_BILLING.md) — Google/WhatsApp/Stripe/webhooks setup (Stage 4)
 - [CHANGELOG.md](CHANGELOG.md)
 
 
-## V2 status (2.0.0a3)
+## V2 status (2.0.0a4)
 
 | Area | Status |
 |---|---|
@@ -111,8 +114,8 @@ ephemeral — use Neon PostgreSQL for permanent memory/tasks. For a VPS
 | Phase 6 multi-agent system | ✅ done (Stage 2) |
 | Phase 7 Next.js frontend + user dashboard | ✅ done (Stage 3) |
 | Phase 8 Admin dashboard UI | ✅ basics (Stage 3) |
-| Phase 9 integrations (Gmail/Calendar/WhatsApp) | ⏳ later stage |
-| Phase 10 billing / developer ecosystem | ⏳ later stage |
+| Phase 9 integrations (Gmail/Calendar/WhatsApp) | ✅ done (Stage 4, credential-gated) |
+| Phase 10 billing / developer ecosystem | ✅ done (Stage 4, Stripe credential-gated) |
 | Phase 11-12 optimization + production deploy | ⏳ later stage |
 
 Web API: `/api/v1` (see `docs/API_V2.md`, `docs/RAG_AGENTS.md`,

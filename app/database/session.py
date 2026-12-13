@@ -21,6 +21,7 @@ def make_session_factory(engine) -> async_sessionmaker[AsyncSession]:
 _ENSURE_COLUMNS = (
     ("audit_logs", "web_user_id", "INTEGER"),
     ("web_memories", "embedding", "TEXT"),
+    ("api_keys", "scopes", "VARCHAR(200) DEFAULT ''"),
 )
 
 

@@ -10,7 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 # Tools that require human approval before execution.
-SENSITIVE_TOOLS = {"delete_memory", "delete_task", "delete_document"}
+SENSITIVE_TOOLS = {"delete_memory", "delete_task", "delete_document",
+                   "gmail_send", "whatsapp_send"}
 
 _BASE_RULES = (
     "You are {name}, a specialized agent inside JAXORA AI. "
@@ -60,7 +61,8 @@ AGENTS: dict[str, Agent] = {a.key: a for a in [
         "Focus: research the task, search the user's documents (rag_search) "
         "and the web (web_search) when available, compare sources, and "
         "summarize with citations. Say clearly when information is missing.",
-        tools=("rag_search", "web_search", "search_memory", "get_current_datetime"),
+        tools=("rag_search", "web_search", "search_memory", "get_current_datetime",
+               "gmail_search", "calendar_list"),
         keywords=("research", "investigate", "find information", "sources",
                   "څېړنه", "تحقیق", "معلومات پیدا", "سرچینه")),
     Agent(
@@ -81,7 +83,8 @@ AGENTS: dict[str, Agent] = {a.key: a for a in [
         "نامه‌ها، پست‌ها و اسناد را می‌نویسد، ویرایش و ترجمه می‌کند.",
         "Focus: draft, rewrite, shorten, expand and translate text in "
         "Pashto, Dari or English with the requested tone.",
-        tools=("search_memory", "save_memory", "rag_search"),
+        tools=("search_memory", "save_memory", "rag_search", "gmail_search",
+               "gmail_send"),
         keywords=("write", "letter", "essay", "translate", "rewrite", "draft",
                   "لیک", "ژباړه", "مقاله", "نامه")),
     Agent(
@@ -113,7 +116,9 @@ AGENTS: dict[str, Agent] = {a.key: a for a in [
         "Focus: practical business advice — plans, pricing, marketing and "
         "customer communication. Use calculate for money math and never "
         "promise profit.",
-        tools=("calculate", "web_search", "search_memory", "create_task", "list_tasks"),
+        tools=("calculate", "web_search", "search_memory", "create_task", "list_tasks",
+               "gmail_search", "gmail_send", "calendar_list",
+               "calendar_create", "whatsapp_send"),
         keywords=("business", "marketing", "sell", "price", "shop", "customer",
                   "سوداګري", "بازار", "پلور", "دوکان", "تجارت")),
     Agent(
@@ -125,7 +130,8 @@ AGENTS: dict[str, Agent] = {a.key: a for a in [
         "important facts to memory. Deleting tasks or memory needs the "
         "user's approval and is handled by the system.",
         tools=("create_task", "list_tasks", "save_memory", "search_memory",
-               "delete_task", "delete_memory", "get_current_datetime"),
+               "delete_task", "delete_memory", "get_current_datetime",
+               "calendar_list", "calendar_create"),
         keywords=("remind", "schedule", "plan my", "todo", "task list",
                   "یادونه", "پلان", "دندې", "کارها")),
     Agent(
@@ -135,7 +141,8 @@ AGENTS: dict[str, Agent] = {a.key: a for a in [
         "پرسش‌های روزمره و کمک عمومی.",
         "Focus: helpful general assistance on any topic.",
         tools=("get_current_datetime", "calculate", "save_memory",
-               "search_memory", "create_task", "list_tasks", "rag_search"),
+               "search_memory", "create_task", "list_tasks", "rag_search",
+               "gmail_search", "calendar_list"),
         keywords=()),
 ]}
 
@@ -189,6 +196,39 @@ AGENT_TOOL_SCHEMAS = [
      "parameters": {"type": "object",
                     "properties": {"task_id": {"type": "integer"}},
                     "required": ["task_id"], "additionalProperties": False}},
+    {"type": "function", "name": "gmail_search",
+     "description": "Search the user's Gmail (only when Google is connected).",
+     "parameters": {"type": "object",
+                    "properties": {"query": {"type": "string"},
+                                   "max_results": {"type": "integer"}},
+                    "required": ["query"], "additionalProperties": False}},
+    {"type": "function", "name": "gmail_send",
+     "description": "Request sending an email via Gmail. Requires user approval.",
+     "parameters": {"type": "object",
+                    "properties": {"to": {"type": "string"},
+                                   "subject": {"type": "string"},
+                                   "body": {"type": "string"}},
+                    "required": ["to", "body"], "additionalProperties": False}},
+    {"type": "function", "name": "calendar_list",
+     "description": "List upcoming Google Calendar events (only when Google is connected).",
+     "parameters": {"type": "object",
+                    "properties": {"max_results": {"type": "integer"}},
+                    "additionalProperties": False}},
+    {"type": "function", "name": "calendar_create",
+     "description": "Create a Google Calendar event (ISO 8601 start/end).",
+     "parameters": {"type": "object",
+                    "properties": {"summary": {"type": "string"},
+                                   "start": {"type": "string"},
+                                   "end": {"type": "string"},
+                                   "description": {"type": "string"}},
+                    "required": ["summary", "start", "end"],
+                    "additionalProperties": False}},
+    {"type": "function", "name": "whatsapp_send",
+     "description": "Request sending a WhatsApp message. Requires user approval.",
+     "parameters": {"type": "object",
+                    "properties": {"to": {"type": "string"},
+                                   "text": {"type": "string"}},
+                    "required": ["to", "text"], "additionalProperties": False}},
     {"type": "function", "name": "delete_document",
      "description": "Request deletion of an uploaded document by id. Requires user approval.",
      "parameters": {"type": "object",

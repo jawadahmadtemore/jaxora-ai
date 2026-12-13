@@ -365,3 +365,69 @@ git push
 `cat VERSION` باید `2.0.0a3` وښیي او `OK` باید راشي. بیا په Render کې
 دواړه سروسونه **Manual Deploy → Deploy latest commit** کړئ، او پورته
 `NEXT_PUBLIC_API_URL` او `CORS_ORIGINS` ارزښتونه واچوئ.
+
+## ۱۲. V2 Stage 4 (2.0.0a4) — نښلونې او تادیه (Integrations + Billing)
+
+په دې پړاو کې دا اضافه شول. هر یو یوازې هغه وخت کار کوي چې خپل
+حساب/کیلي ورته واچوئ؛ بې له کیلي په رښتیا وایي «نه دی تنظیم شوی» او
+جعلي کار نه کوي:
+
+- **Google (Gmail + Calendar):** په ډشبورډ کې **Integrations** پاڼه
+  خلاصه کړئ او **Connect** ووهئ. لومړی په Google Cloud Console کې
+  OAuth جوړ کړئ او په Render کې دا ارزښتونه واچوئ (هر یو جلا):
+```
+INTEGRATION_ENCRYPTION_KEY=PASTE_GENERATED_FERNET_KEY_HERE
+GOOGLE_CLIENT_ID=PASTE_YOUR_GOOGLE_CLIENT_ID_HERE
+GOOGLE_CLIENT_SECRET=PASTE_YOUR_GOOGLE_CLIENT_SECRET_HERE
+GOOGLE_REDIRECT_URI=https://jaxora-ai.onrender.com/api/v1/integrations/google/callback
+FRONTEND_URL=https://jaxora-frontend.onrender.com
+```
+  د encryption کیلي داسې جوړه کړئ (یوازې په Render کې یې واچوئ،
+  په چټ کې یې مه لېږئ):
+```bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+- **WhatsApp:** د Meta په وېب‌سایټ کې WhatsApp Business اپ جوړ کړئ،
+  بیا دا ارزښتونه په Render کې واچوئ:
+```
+WHATSAPP_ACCESS_TOKEN=PASTE_YOUR_WHATSAPP_TOKEN_HERE
+WHATSAPP_PHONE_NUMBER_ID=PASTE_PHONE_NUMBER_ID_HERE
+WHATSAPP_VERIFY_TOKEN=CHOOSE_A_RANDOM_VERIFY_TOKEN
+WHATSAPP_APP_SECRET=PASTE_META_APP_SECRET_HERE
+WHATSAPP_AUTO_REPLY=false
+```
+  د Webhook لینک په Meta کې دا واچوئ:
+  `https://jaxora-ai.onrender.com/api/v1/integrations/whatsapp/webhook`
+  یوازې مدیر (admin) پیغام لېږلی او راتلونکي پیغامونه لیدلی شي.
+- **Stripe تادیه:** په Stripe کې د Pro/Business/Enterprise بیې جوړې
+  کړئ، بیا دا ارزښتونه په Render کې واچوئ:
+```
+STRIPE_SECRET_KEY=PASTE_YOUR_STRIPE_SECRET_KEY_HERE
+STRIPE_WEBHOOK_SECRET=PASTE_YOUR_STRIPE_WEBHOOK_SECRET_HERE
+STRIPE_PRICE_PRO=price_PASTE_PRO_PRICE_ID
+STRIPE_PRICE_BUSINESS=price_PASTE_BUSINESS_PRICE_ID
+STRIPE_PRICE_ENTERPRISE=price_PASTE_ENTERPRISE_PRICE_ID
+```
+  په Stripe کې Webhook لینک دا واچوئ:
+  `https://jaxora-ai.onrender.com/api/v1/billing/webhook`
+  بې له دې کیليانو هېڅ پیسې نه اخیستل کېږي او پاڼه به ووایي چې
+  تادیه نه ده تنظیم شوې.
+- **Developer پاڼه:** Webhooks او API کیليانې له اجازو (scopes) سره.
+
+بشپړ انګلیسي لارښود: `docs/INTEGRATIONS_BILLING.md`.
+
+**تازه کول او GitHub ته پورته کول:**
+```bash
+cd ~
+unzip -o ~/storage/downloads/JAXORA-AI-v2.0-stage4-update.zip -d ~
+cd ~/JAXORA-AI
+cat VERSION
+ls docs/INTEGRATIONS_BILLING.md frontend/app/dashboard/integrations/page.tsx
+git add .
+git diff --cached --name-only | grep -E '^\.env$|\.db$|node_modules|^\.next' && echo "STOP" || echo "OK"
+git commit -m "JAXORA AI v2.0.0a4 Stage 4: integrations and billing"
+git push
+```
+`cat VERSION` باید `2.0.0a4` وښیي او `OK` باید راشي. بیا په Render کې
+دواړه سروسونه **Manual Deploy → Deploy latest commit** کړئ او پورته
+ارزښتونه چې غواړئ واچوئ (ټول اختیاري دي).

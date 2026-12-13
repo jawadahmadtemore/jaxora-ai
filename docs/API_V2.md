@@ -68,3 +68,36 @@ auth endpoints return **503** (never an insecure default).
 - `GET /approvals?status=pending`, `POST /approvals/{id}/approve`
   (executes + records), `POST /approvals/{id}/reject`.
   See `docs/RAG_AGENTS.md`.
+
+
+## Integrations (Stage 4; see docs/INTEGRATIONS_BILLING.md)
+- `GET /integrations` → per-provider configured/connected status
+  (google, whatsapp, web_search, billing).
+- Google: `GET /integrations/google/connect` → {authorization_url};
+  `GET /integrations/google/callback?code&state` (OAuth redirect);
+  `DELETE /integrations/google`.
+- Gmail: `GET /integrations/google/gmail/messages?q=&max_results=`,
+  `GET .../messages/{id}`, `POST .../gmail/send`
+  {to, subject, body, confirm:true}.
+- Calendar: `GET/POST /integrations/google/calendar/events`.
+- WhatsApp (admin): `POST /integrations/whatsapp/send`
+  {to, text, confirm:true}, `GET /integrations/whatsapp/messages`;
+  Meta webhook `GET/POST /integrations/whatsapp/webhook`.
+- Unconfigured providers → 503 with the exact env vars to set;
+  Google not connected → 409. Nothing is simulated.
+
+## Billing (Stage 4, Stripe)
+- `GET /billing/plans`, `POST /billing/checkout` {plan} →
+  {checkout_url}, `POST /billing/portal` → {portal_url},
+  `GET /billing/subscription`, `GET /billing/invoices`,
+  `POST /billing/webhook` (Stripe signature verified, idempotent).
+
+## Developer webhooks + API key scopes (Stage 4)
+- `POST /webhooks` {url, events} → secret shown once;
+  `GET/PATCH/DELETE /webhooks/{id}`;
+  `GET /webhooks/{id}/deliveries`; `POST /webhooks/{id}/test`.
+  Events: chat.completed, document.uploaded, agent.completed,
+  subscription.changed. Signature: `X-Jaxora-Signature: sha256=<hex>`
+  HMAC keyed by hex sha256(secret).
+- `POST /api-keys` accepts `scopes` (chat/documents/agents/read),
+  enforced on X-API-Key requests; empty/legacy keys = all scopes.

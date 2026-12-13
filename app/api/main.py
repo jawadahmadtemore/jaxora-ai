@@ -21,7 +21,7 @@ from app.plugins.registry import plugin_statuses
 
 
 def create_app(settings: Settings | None = None, session_factory=None,
-               ai_client=None) -> FastAPI:
+               ai_client=None, http_client=None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="JAXORA AI", version=__version__)
     if session_factory is None:
@@ -75,7 +75,8 @@ def create_app(settings: Settings | None = None, session_factory=None,
             "plugins": plugin_statuses(settings),
         }
 
-    app.include_router(build_router(settings, session_factory, ai_client=ai_client))
+    app.include_router(build_router(settings, session_factory, ai_client=ai_client,
+                                    http_client=http_client))
     return app
 
 

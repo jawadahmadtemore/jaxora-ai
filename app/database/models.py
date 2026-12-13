@@ -137,6 +137,9 @@ class ApiKey(Base):
     name: Mapped[str] = mapped_column(String(128), default="default")
     prefix: Mapped[str] = mapped_column(String(16), index=True)
     key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    # Stage 4 scopes: comma-separated subset of chat,documents,agents,read.
+    # Empty (keys created before Stage 4) = all scopes, for compatibility.
+    scopes: Mapped[str] = mapped_column(String(200), default="")
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -287,3 +290,128 @@ class ApprovalRequest(Base):
     result: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+# ---- V2 Stage 4: integrations + billing + developer webhooks ----
+API_KEY_SCOPES = ("chat", "documents", "agents", "read")
+WEBHOOK_EVENTS = ("chat.completed", "document.uploaded",
+                  "agent.completed", "subscription.changed")
+
+
+class Integration(Base):
+    """One connected external account per user+provider.
+
+    OAuth tokens are stored Fernet-encrypted (access_token_enc /
+    refresh_token_enc); plaintext tokens never touch the database.
+    """
+    __tablename__ = "integrations"
+    __table_args__ = (UniqueConstraint("user_id", "provider"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("web_users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(32), index=True)  # google | whatsapp
+    status: Mapped[str] = mapped_column(String(32), default="connected")
+    # connected | disconnected | error
+    account_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    scopes: Mapped[str] = mapped_column(Text, default="")
+    access_token_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    refresh_token_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    metadata_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class OAuthState(Base):
+    """Short-lived OAuth CSRF state (only its hash is stored)."""
+    __tablename__ = "oauth_states"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("web_users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(32), index=True)
+    state_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WhatsAppMessage(Base):
+    """Inbound WhatsApp message received via the Meta webhook."""
+    __tablename__ = "whatsapp_messages"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    wa_message_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    from_number: Mapped[str] = mapped_column(String(32), index=True)
+    contact_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    message_type: Mapped[str] = mapped_column(String(32), default="text")
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    replied: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class Subscription(Base):
+    """Billing subscription (Stripe). One row per user+provider."""
+    __tablename__ = "subscriptions"
+    __table_args__ = (UniqueConstraint("user_id", "provider"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("web_users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(32), default="stripe")
+    customer_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    subscription_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    plan: Mapped[str] = mapped_column(String(16), default="free")
+    status: Mapped[str] = mapped_column(String(32), default="inactive")
+    # inactive | active | trialing | past_due | canceled | unpaid
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("web_users.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(32), default="stripe")
+    provider_invoice_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    amount_cents: Mapped[int] = mapped_column(Integer, default=0)
+    currency: Mapped[str] = mapped_column(String(8), default="usd")
+    status: Mapped[str] = mapped_column(String(32), default="open")
+    hosted_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class BillingEvent(Base):
+    """Processed payment-provider webhook events (idempotency dedupe)."""
+    __tablename__ = "billing_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32), default="stripe")
+    event_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    event_type: Mapped[str] = mapped_column(String(80), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class UserWebhook(Base):
+    """Developer webhook endpoint owned by a user.
+
+    The signing secret is shown once at creation; only its SHA-256 hash
+    is stored. Deliveries are HMAC-SHA256 signed using that hash (hex)
+    as the key, so receivers verify with sha256(secret) — see
+    app/integrations/webhooks.py and docs/INTEGRATIONS_BILLING.md.
+    """
+    __tablename__ = "user_webhooks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("web_users.id", ondelete="CASCADE"), index=True)
+    url: Mapped[str] = mapped_column(Text)
+    events: Mapped[str] = mapped_column(Text, default="")  # comma-separated
+    secret_hash: Mapped[str] = mapped_column(String(64))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WebhookDelivery(Base):
+    __tablename__ = "webhook_deliveries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    webhook_id: Mapped[int] = mapped_column(ForeignKey("user_webhooks.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("web_users.id", ondelete="CASCADE"), index=True)
+    event: Mapped[str] = mapped_column(String(64), index=True)
+    status: Mapped[str] = mapped_column(String(32), default="pending")
+    # delivered | failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    response_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)

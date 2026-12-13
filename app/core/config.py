@@ -119,6 +119,32 @@ class Settings(BaseSettings):
     quota_business_documents: int = 1000
     quota_enterprise_documents: int = 0  # 0 = unlimited
 
+    # --- V2 Stage 4: integrations + billing + developer API ---
+    # Fernet key encrypting stored integration tokens at rest. Without it
+    # connecting an integration returns an honest 503. Generate:
+    #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    integration_encryption_key: str = ""
+    # Google OAuth (Gmail + Calendar), one OAuth client for both.
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = ""  # e.g. https://YOUR-API/api/v1/integrations/google/callback
+    # WhatsApp Business Cloud API (Meta app).
+    whatsapp_access_token: str = ""
+    whatsapp_phone_number_id: str = ""
+    whatsapp_verify_token: str = ""
+    whatsapp_app_secret: str = ""
+    whatsapp_auto_reply: bool = False
+    # Stripe billing (prices are Stripe Price IDs, price_...).
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_price_pro: str = ""
+    stripe_price_business: str = ""
+    stripe_price_enterprise: str = ""
+    # Public frontend URL for Stripe checkout/portal return links.
+    frontend_url: str = ""
+    # Outbound user-webhook delivery attempts (bounded retry).
+    webhook_max_attempts: int = 3
+
     # Limits / retention
     rate_limit_per_minute: int = 20
     max_input_chars: int = 8000
@@ -169,6 +195,25 @@ class Settings(BaseSettings):
     def plan_document_quota(self, plan: str) -> int:
         plan = (plan or "free").lower()
         return getattr(self, f"quota_{plan}_documents", self.quota_free_documents)
+
+    @property
+    def google_configured(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret
+                    and self.google_redirect_uri)
+
+    @property
+    def whatsapp_configured(self) -> bool:
+        return bool(self.whatsapp_access_token and self.whatsapp_phone_number_id)
+
+    @property
+    def stripe_configured(self) -> bool:
+        return bool(self.stripe_secret_key)
+
+    def stripe_price_for(self, plan: str) -> str:
+        return {"pro": self.stripe_price_pro,
+                "business": self.stripe_price_business,
+                "enterprise": self.stripe_price_enterprise}.get(
+                    (plan or "").lower(), "")
 
     @property
     def auth_configured(self) -> bool:

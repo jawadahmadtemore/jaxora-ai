@@ -16,11 +16,15 @@ from sqlalchemy import delete, func, or_, select
 from app.ai.embeddings import EmbeddingProvider, encode_vector
 from app.ai.router import ModelNotAllowed, ModelRouter, ProviderUnavailable
 from app.api.stage2 import build_stage2_router
-from app.database.models import (LANGUAGES, PLANS, ROLES, AgentRun, AgentStep,
-                                 ApiKey, ApprovalRequest, AuditLog, Document,
-                                 DocumentChunk, FeatureFlag, RefreshToken,
-                                 UsageRecord, WebConversation, WebMemory,
-                                 WebMessage, WebTask, WebUser, utcnow)
+from app.api.stage4 import build_stage4_router
+from app.integrations.webhooks import fire_event
+from app.database.models import (API_KEY_SCOPES, LANGUAGES, PLANS, ROLES,
+                                 AgentRun, AgentStep, ApiKey, ApprovalRequest,
+                                 AuditLog, Document, DocumentChunk, FeatureFlag,
+                                 Integration, Invoice, OAuthState, RefreshToken,
+                                 Subscription, UsageRecord, UserWebhook,
+                                 WebConversation, WebMemory, WebMessage,
+                                 WebTask, WebUser, WebhookDelivery, utcnow)
 from app.security.web import (create_access_token, decode_access_token,
                               hash_password, new_api_key, new_refresh_token,
                               password_policy_error, sha256_hex,
@@ -60,6 +64,7 @@ class DeleteAccountIn(BaseModel):
 
 class ApiKeyIn(BaseModel):
     name: str = "default"
+    scopes: list[str] | None = None  # subset of chat/documents/agents/read
 
 
 class ChatIn(BaseModel):
@@ -114,7 +119,7 @@ def aware(dt):
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-def build_router(settings, session_factory, ai_client=None) -> APIRouter:
+def build_router(settings, session_factory, ai_client=None, http_client=None) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
     ai = ModelRouter(settings, client=ai_client)
     embeddings = EmbeddingProvider(settings, client=ai_client)
@@ -149,6 +154,27 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
                 ApiKey.key_hash == sha256_hex(x_api_key), ApiKey.revoked_at.is_(None)))
             if row is None:
                 raise HTTPException(401, "Invalid API key")
+            # Stage 4 scopes: empty = legacy key with all scopes.
+            scopes = [x.strip() for x in (row.scopes or "").split(",") if x.strip()]
+            if scopes:
+                path = request.url.path
+                method = request.method.upper()
+                if path.startswith("/api/v1/chat"):
+                    needed = "chat"
+                elif path.startswith("/api/v1/documents"):
+                    needed = "documents"
+                elif path.startswith(("/api/v1/agents", "/api/v1/approvals")):
+                    needed = "agents"
+                elif method == "GET":
+                    needed = "read"
+                else:
+                    raise HTTPException(
+                        403, "API keys cannot perform this action; "
+                             "log in with your account instead")
+                if needed not in scopes:
+                    raise HTTPException(
+                        403, f"API key lacks the '{needed}' scope "
+                             f"(has: {', '.join(scopes)})")
             row.last_used_at = utcnow()
             await session.commit()
             user = await session.get(WebUser, row.user_id)
@@ -285,11 +311,20 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
             Document.user_id == user.id))).all()
         runs = (await session.scalars(select(AgentRun).where(
             AgentRun.user_id == user.id))).all()
+        integrations = (await session.scalars(select(Integration).where(
+            Integration.user_id == user.id))).all()
+        hooks = (await session.scalars(select(UserWebhook).where(
+            UserWebhook.user_id == user.id))).all()
         return {"user": user_out(user),
                 "documents": [{"id": d.id, "filename": d.filename,
                                "chunk_count": d.chunk_count} for d in docs],
                 "agent_runs": [{"id": r.id, "agent": r.agent,
                                 "status": r.status} for r in runs],
+                "integrations": [{"provider": i.provider, "status": i.status,
+                                  "account_email": i.account_email}
+                                 for i in integrations],
+                "webhooks": [{"id": h.id, "url": h.url, "events": h.events}
+                             for h in hooks],
                 "conversations": [{"id": c.id, "title": c.title} for c in convs],
                 "messages": [{"id": m.id, "conversation_id": m.conversation_id,
                               "role": m.role, "content": m.content} for m in msgs],
@@ -307,7 +342,8 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
         uid = user.id
         for model in (AgentStep, ApprovalRequest, AgentRun, DocumentChunk,
                       Document, WebMessage, WebConversation, WebMemory,
-                      WebTask, ApiKey, RefreshToken):
+                      WebTask, ApiKey, RefreshToken, Integration, OAuthState,
+                      Invoice, Subscription, WebhookDelivery, UserWebhook):
             await session.execute(delete(model).where(model.user_id == uid))
         await session.execute(delete(UsageRecord).where(UsageRecord.user_id == uid))
         await session.delete(user)
@@ -318,14 +354,22 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
     @router.post("/api-keys", status_code=201)
     async def create_api_key(body: ApiKeyIn, session=Depends(get_session),
                              user: WebUser = Depends(current_user)):
+        scopes = body.scopes or []
+        invalid = [x for x in scopes if x not in API_KEY_SCOPES]
+        if invalid:
+            raise HTTPException(
+                422, f"Unknown scope(s): {', '.join(invalid)}. "
+                     f"Allowed: {', '.join(API_KEY_SCOPES)}")
         plain, prefix, key_hash = new_api_key()
         row = ApiKey(user_id=user.id, name=body.name[:128] or "default",
-                     prefix=prefix, key_hash=key_hash)
+                     prefix=prefix, key_hash=key_hash,
+                     scopes=",".join(dict.fromkeys(scopes)))
         session.add(row)
         await session.commit()
         await session.refresh(row)
         await audit(session, user.id, "api_key_created", row.name)
         return {"id": row.id, "name": row.name, "prefix": prefix,
+                "scopes": scopes or list(API_KEY_SCOPES),
                 "api_key": plain, "note": "Shown once. Store it safely."}
 
     @router.get("/api-keys")
@@ -334,6 +378,8 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
         rows = (await session.scalars(select(ApiKey).where(
             ApiKey.user_id == user.id).order_by(ApiKey.id))).all()
         return [{"id": r.id, "name": r.name, "prefix": r.prefix,
+                 "scopes": [x for x in (r.scopes or "").split(",") if x]
+                           or list(API_KEY_SCOPES),
                  "revoked": r.revoked_at is not None,
                  "last_used_at": r.last_used_at.isoformat() if r.last_used_at else None}
                 for r in rows]
@@ -597,6 +643,11 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
         except Exception as exc:
             raise HTTPException(502, f"AI provider error: {exc}")
         await save_turn(session, user, conv, body.message, result)
+        await fire_event(session, settings, user.id, "chat.completed",
+                         {"conversation_id": conv.id, "model": result["model"],
+                          "input_tokens": result["input_tokens"],
+                          "output_tokens": result["output_tokens"]},
+                         client=http_client)
         return {"conversation_id": conv.id, "reply": result["text"],
                 "model": result["model"], "provider": result["provider"],
                 "input_tokens": result["input_tokens"],
@@ -625,6 +676,11 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
                     conv_row = await session.get(WebConversation, conv_id)
                     user_row = await session.get(WebUser, user_id)
                     await save_turn(session, user_row, conv_row, body.message, result)
+                    await fire_event(session, settings, user_id,
+                                     "chat.completed",
+                                     {"conversation_id": conv_id,
+                                      "model": result["model"]},
+                                     client=http_client)
                     yield ("event: done\ndata: " + json.dumps(
                         {"conversation_id": conv_id, "model": result["model"],
                          "input_tokens": result["input_tokens"],
@@ -731,6 +787,9 @@ def build_router(settings, session_factory, ai_client=None) -> APIRouter:
     # ---------- V2 Stage 2: RAG + multi-agent ----------
     router.include_router(build_stage2_router(
         settings, ai, current_user, enforce_quota, audit, get_session,
-        embedding_client=ai_client))
+        embedding_client=ai_client, http_client=http_client))
+    router.include_router(build_stage4_router(
+        settings, ai, current_user, admin_user, audit, get_session,
+        http_client=http_client))
 
     return router

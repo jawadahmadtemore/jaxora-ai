@@ -31,7 +31,8 @@ export interface ConversationDetail extends Conversation { messages: ChatMessage
 export interface MemoryItem { id: number; content: string }
 export interface TaskItem { id: number; title: string; is_done: boolean }
 export interface ApiKeyItem {
-  id: number; name: string; prefix: string; revoked: boolean;
+  id: number; name: string; prefix: string; scopes: string[];
+  revoked: boolean;
   last_used_at: string | null;
 }
 export interface Usage {
@@ -91,3 +92,58 @@ export interface AuditLogItem {
   detail: string | null; created_at: string | null;
 }
 export interface FeatureFlag { key: string; enabled: boolean; description: string | null }
+export interface IntegrationStatus {
+  google: { configured: boolean; connected: boolean;
+            account_email: string | null; scopes: string[]; services: string[] };
+  whatsapp: { configured: boolean; connected: boolean;
+              phone_number_id_hint: string | null; auto_reply: boolean;
+              webhook_configured: boolean };
+  web_search: { configured: boolean; connected: boolean; provider: string };
+  billing: { configured: boolean; provider: string; plans_configured: string[] };
+}
+export interface GmailMessage {
+  id: string; thread_id: string; from: string; to: string;
+  subject: string; date: string; snippet: string; body?: string;
+}
+export interface CalendarEvent {
+  id: string; summary: string; description: string; location: string;
+  start: string | null; end: string | null; html_link: string | null;
+}
+export interface WhatsAppMessageItem {
+  id: number; from_number: string; contact_name: string | null;
+  type: string; body: string | null; replied: boolean;
+  created_at: string | null;
+}
+export interface BillingPlan {
+  plan: string;
+  quota: { tokens: number | null; messages: number | null;
+           documents: number | null };
+  price_configured: boolean; current: boolean;
+}
+export interface BillingPlans {
+  billing_configured: boolean; provider: string;
+  current_plan: string; plans: BillingPlan[];
+}
+export interface SubscriptionInfo {
+  plan: string; billing_configured: boolean; status: string;
+  current_period_end: string | null; has_customer: boolean;
+}
+export interface InvoiceItem {
+  id: number; provider_invoice_id: string; amount_cents: number;
+  currency: string; status: string; hosted_url: string | null;
+  created_at: string | null;
+}
+export interface WebhookItem {
+  id: number; url: string; events: string[]; is_active: boolean;
+  created_at: string | null; secret?: string; note?: string;
+}
+export interface WebhookDeliveryItem {
+  id: number; event: string; status: string; attempts: number;
+  response_code: number | null; error: string | null;
+  created_at: string | null;
+}
+export const WEBHOOK_EVENTS = [
+  "chat.completed", "document.uploaded", "agent.completed",
+  "subscription.changed",
+] as const;
+export const API_KEY_SCOPES = ["chat", "documents", "agents", "read"] as const;
