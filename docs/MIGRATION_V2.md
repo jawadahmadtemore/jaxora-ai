@@ -2,8 +2,8 @@
 
 Version scheme: Stage 1 shipped as **2.0.0a1**, Stage 2 (Phases 5-6) as **2.0.0a2**, Stage 3 (Phases 7-8, Next.js
 frontend + dashboards) as **2.0.0a3**, Stage 4 (Phases 9-10,
-integrations + billing/developer API) as **2.0.0a4**. V2.0.0 is reserved for the
-release after integrations/billing hardening. Telegram bot behavior is
+integrations + billing/developer API) as **2.0.0a4**, Stage 5 (Phases
+11-12 + auth hardening) as **2.0.0**. Telegram bot behavior is
 preserved at every stage; existing `.env` values keep working, new values
 are additive.
 
@@ -19,8 +19,8 @@ are additive.
 | 8 | Admin dashboard UI (on Stage 1 admin API) | ✅ Stage 3 (basics) |
 | 9 | Integrations (Gmail/Calendar OAuth, WhatsApp, web search; cloud storage later) | ✅ Stage 4 |
 | 10 | Billing & developer API (Stripe provider, subscriptions, invoices, webhooks, API key scopes; SDK later) | ✅ Stage 4 |
-| 11 | Testing & optimization (E2E, load, structured logging, monitoring, Redis/Celery) | ⏳ ongoing |
-| 12 | Production deployment (Hostinger VPS, TLS, backups, CI/CD hardening) | ⏳ final |
+| 11 | Testing & optimization (E2E, structured logging, monitoring, Redis/Celery, pgvector) | ✅ Stage 5 (optional infra, honest fallback) |
+| 12 | Production deployment (Hostinger VPS stack, TLS, backups, CI) | ✅ Stage 5 |
 
 ## Database migration plan
 - `0001_initial` (V1 Telegram tables) is untouched.
@@ -31,12 +31,14 @@ are additive.
 - Quick-start `create_all` also creates new tables on fresh installs;
   existing databases should run `alembic upgrade head` (create_all does
   not add the new audit column to an existing table).
-- Later phases add their own migrations (documents/embeddings in Phase 5,
-  agents in 6, subscriptions/payments in 10). No destructive changes to
-  V1 tables are planned; Telegram and web users stay separate until an
-  account-linking phase.
+- `0003_v2_stage2` documents/chunks/agent runs/approvals;
+  `0004_v2_stage4` integrations/billing/webhooks + API key scopes;
+  `0005_v2_stage5` email tokens, web_users auth-hardening columns,
+  nullable oauth_states.user_id, optional pgvector column/index
+  (PostgreSQL + PGVECTOR_ENABLED only). All additive; Telegram and web
+  users remain separate (no account linking yet).
 
-## What later phases add (honest scope)
+## What each phase added (honest scope)
 - **RAG (5):** document upload/ingestion, embeddings provider, pgvector
   (PostgreSQL) with SQLite fallback note, source citations in answers.
 - **Multi-agent (6):** specialist agent definitions on the Phase 4 router,

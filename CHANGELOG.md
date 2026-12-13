@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.0.0 — V2 Stage 5 (Phases 11-12): quality, deployment, auth hardening
+
+- Auth hardening: httpOnly Secure SameSite refresh cookie (access token
+  memory-only in frontend; body refresh still accepted for API clients),
+  email verification + password reset (hashed single-use tokens, SMTP
+  via stdlib, honest 503 unconfigured, REQUIRE_EMAIL_VERIFICATION gate,
+  reset revokes sessions), Google OAuth login (/auth/providers,
+  create/link verified users, MFA not bypassed), TOTP MFA (encrypted
+  secret, recovery codes hashed/shown once, login mfa_required signal).
+  Frontend: /verify-email, /forgot-password, /reset-password, Google
+  button, login code field, settings MFA + verification section.
+- Optional Redis (REDIS_URL): API + Telegram rate limiting and
+  feature-flag cache; unreachable/unset falls back to in-memory.
+- Optional Celery (CELERY_BROKER_URL, requirements-prod): document
+  embedding + webhook delivery queued to a worker; synchronous inline
+  fallback through the same code path. Worker service in both compose
+  files (profile in dev, always-on in prod).
+- Observability: LOG_FORMAT=json structured logs, X-Request-ID,
+  /health liveness, /health/deep dependency status, /metrics
+  Prometheus text, optional Sentry (SENTRY_DSN).
+- Optional pgvector: migration 0005 adds embedding_vec + ivfflat index
+  only on PostgreSQL with PGVECTOR_ENABLED=true; search uses it then,
+  JSON cosine otherwise. Untested live without Postgres+extension.
+- Production deployment: docker-compose.prod.yml (backend, worker,
+  frontend, PostgreSQL+pgvector, Redis, nginx; healthchecks, restart
+  policies, volumes), deploy/nginx.prod.conf (TLS placeholders, SSE,
+  upload size), scripts/backup.sh + restore.sh + deploy_hostinger.sh,
+  docs/DEPLOY_HOSTINGER.md, docs/DEPLOY_RENDER.md,
+  docs/RELEASE_2.0.0.md. CI: backend pytest + frontend Vitest + build.
+- Alembic 0005; new base deps redis, pyotp; prod deps celery, sentry-sdk;
+  dev dep fakeredis. Frontend Vitest unit tests (i18n fallback, API
+  refresh-cookie logic).
+
 ## 2.0.0a4 — V2 Stage 4 (Phases 9-10): integrations + billing + developer API
 
 - Google OAuth (authorization code, hashed single-use state, Fernet-

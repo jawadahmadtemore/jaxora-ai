@@ -39,8 +39,8 @@ async def run_bot(settings, session_factory):
 
 async def main_async(args) -> None:
     settings = get_settings()
-    logging.basicConfig(level=settings.log_level,
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from app.core.observability import configure_logging
+    configure_logging(settings)  # text or JSON (LOG_FORMAT), Sentry if set
     engine = make_engine(settings)
     await init_db(engine)  # quick-start tables; production: alembic upgrade head
     session_factory = make_session_factory(engine)

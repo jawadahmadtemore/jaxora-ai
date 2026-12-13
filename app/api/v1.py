@@ -3,13 +3,15 @@ conversations, memory, tasks, usage/quotas, admin. Telegram bot unchanged."""
 from __future__ import annotations
 
 import json
+import logging
 import re
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
 import jwt as pyjwt
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select
 
@@ -18,13 +20,19 @@ from app.ai.router import ModelNotAllowed, ModelRouter, ProviderUnavailable
 from app.api.stage2 import build_stage2_router
 from app.api.stage4 import build_stage4_router
 from app.integrations.webhooks import fire_event
+from app.core.emailer import EmailNotConfigured, send_email
+from app.core.redis_client import RateLimitBackend
 from app.database.models import (API_KEY_SCOPES, LANGUAGES, PLANS, ROLES,
                                  AgentRun, AgentStep, ApiKey, ApprovalRequest,
-                                 AuditLog, Document, DocumentChunk, FeatureFlag,
+                                 AuditLog, Document, DocumentChunk, EmailToken,
+                                 FeatureFlag,
                                  Integration, Invoice, OAuthState, RefreshToken,
                                  Subscription, UsageRecord, UserWebhook,
                                  WebConversation, WebMemory, WebMessage,
                                  WebTask, WebUser, WebhookDelivery, utcnow)
+from app.integrations import google as google_svc
+from app.integrations.crypto import EncryptionNotConfigured
+from app.security import mfa as mfa_svc
 from app.security.web import (create_access_token, decode_access_token,
                               hash_password, new_api_key, new_refresh_token,
                               password_policy_error, sha256_hex,
@@ -47,10 +55,33 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: str
     password: str
+    totp_code: str | None = None  # Stage 5 MFA (or a recovery code)
 
 
 class RefreshIn(BaseModel):
-    refresh_token: str
+    refresh_token: str | None = None  # optional: httpOnly cookie fallback
+
+
+class EmailIn(BaseModel):
+    email: str
+
+
+class TokenIn(BaseModel):
+    token: str
+
+
+class ResetPasswordIn(BaseModel):
+    token: str
+    new_password: str
+
+
+class MfaCodeIn(BaseModel):
+    code: str
+
+
+class MfaDisableIn(BaseModel):
+    password: str
+    code: str
 
 
 class ProfileIn(BaseModel):
@@ -106,6 +137,8 @@ def user_out(u: WebUser) -> dict:
     return {"id": u.id, "email": u.email, "display_name": u.display_name,
             "role": u.role, "plan": u.plan, "language": u.language,
             "is_active": u.is_active,
+            "email_verified": bool(getattr(u, "email_verified", False)),
+            "mfa_enabled": bool(getattr(u, "mfa_enabled", False)),
             "created_at": u.created_at.isoformat() if u.created_at else None}
 
 
@@ -144,6 +177,74 @@ def build_router(settings, session_factory, ai_client=None, http_client=None) ->
                 "refresh_token": plain, "token_type": "bearer",
                 "expires_in": settings.jwt_access_minutes * 60,
                 "user": user_out(user)}, row
+
+    flags_backend = RateLimitBackend(settings)
+
+    async def flag_enabled(session, key: str, default: bool = True) -> bool:
+        cached = await flags_backend.flag_get(key)
+        if cached is not None:
+            return cached
+        row = await session.scalar(select(FeatureFlag).where(
+            FeatureFlag.key == key))
+        enabled = row.enabled if row is not None else default
+        await flags_backend.flag_set(key, enabled)
+        return enabled
+
+    REFRESH_COOKIE = "jaxora_refresh"
+
+    def set_refresh_cookie(response, plain: str) -> None:
+        samesite = (settings.cookie_samesite or "lax").lower()
+        if samesite not in ("lax", "strict", "none"):
+            samesite = "lax"
+        response.set_cookie(
+            REFRESH_COOKIE, plain, httponly=True,
+            secure=bool(settings.cookie_secure) or samesite == "none",
+            samesite=samesite, path="/api/v1/auth",
+            max_age=settings.refresh_token_days * 86400,
+            domain=settings.cookie_domain or None)
+
+    def token_response(tokens: dict, status_code: int = 200):
+        response = JSONResponse(tokens, status_code=status_code)
+        set_refresh_cookie(response, tokens["refresh_token"])
+        return response
+
+    async def send_email_token(session, user, purpose: str) -> bool:
+        """Create + email a verify/reset token. Raises EmailNotConfigured
+        when SMTP is unset (callers turn that into an honest 503)."""
+        if not settings.smtp_configured:
+            raise EmailNotConfigured(
+                "Email is not configured: set SMTP_HOST and SMTP_FROM. "
+                "No email was sent.")
+        plain = secrets.token_urlsafe(32)
+        session.add(EmailToken(
+            user_id=user.id, purpose=purpose,
+            token_hash=sha256_hex(plain),
+            expires_at=datetime.now(timezone.utc)
+            + timedelta(hours=settings.email_token_hours)))
+        await session.commit()
+        base = (settings.frontend_url or "").rstrip("/")
+        if purpose == "verify":
+            subject = "Verify your JAXORA AI email"
+            link = f"{base}/verify-email?token={plain}" if base else ""
+            body = ("Welcome to JAXORA AI. Confirm this email address:\n"
+                    + (link or f"Verification token: {plain}")
+                    + f"\nThe link/token expires in "
+                      f"{settings.email_token_hours} hours.")
+        else:
+            subject = "Reset your JAXORA AI password"
+            link = f"{base}/reset-password?token={plain}" if base else ""
+            body = ("A password reset was requested for your JAXORA AI "
+                    "account.\n"
+                    + (link or f"Reset token: {plain}")
+                    + f"\nThe link/token expires in "
+                      f"{settings.email_token_hours} hours. "
+                      "Ignore this email if you did not request it.")
+        if settings.email_debug_log:
+            logging.getLogger("jaxora.email").warning(
+                "EMAIL_DEBUG_LOG token for %s (%s): %s",
+                user.email, purpose, plain)
+        await send_email(settings, user.email, subject, body)
+        return True
 
     async def current_user(request: Request, session=Depends(get_session),
                            authorization: str | None = Header(default=None),
@@ -209,9 +310,12 @@ def build_router(settings, session_factory, ai_client=None, http_client=None) ->
         err = password_policy_error(body.password)
         if err:
             raise HTTPException(422, err)
-        flag = await session.scalar(select(FeatureFlag).where(FeatureFlag.key == "registration"))
-        if flag is not None and not flag.enabled:
+        if not await flag_enabled(session, "registration"):
             raise HTTPException(403, "Registration is currently disabled")
+        if settings.require_email_verification and not settings.smtp_configured:
+            raise HTTPException(
+                503, "Email verification is required but email is not "
+                     "configured: set SMTP_HOST and SMTP_FROM")
         if await session.scalar(select(WebUser).where(WebUser.email == email)):
             raise HTTPException(409, "Email already registered")
         admins = {e.strip().lower() for e in settings.admin_emails.split(",") if e.strip()}
@@ -222,8 +326,22 @@ def build_router(settings, session_factory, ai_client=None, http_client=None) ->
         await session.commit()
         await session.refresh(user)
         await audit(session, user.id, "web_register", email)
+        verification_sent = False
+        if settings.smtp_configured:
+            try:
+                verification_sent = await send_email_token(
+                    session, user, "verify")
+            except Exception as exc:
+                logging.getLogger("jaxora.email").warning(
+                    "verification email failed for %s: %s", email, exc)
+        if settings.require_email_verification:
+            return JSONResponse(
+                {"email_verification_required": True,
+                 "email_verification_sent": verification_sent,
+                 "user": user_out(user)}, status_code=201)
         tokens, _ = await issue_tokens(session, user)
-        return tokens
+        tokens["email_verification_sent"] = verification_sent
+        return token_response(tokens, status_code=201)
 
     @router.post("/auth/login")
     async def login(body: LoginIn, session=Depends(get_session)):
@@ -234,15 +352,49 @@ def build_router(settings, session_factory, ai_client=None, http_client=None) ->
             raise HTTPException(401, "Invalid email or password")
         if not user.is_active:
             raise HTTPException(403, "Account is suspended")
+        if settings.require_email_verification and not user.email_verified:
+            raise HTTPException(403, {
+                "message": "Email address is not verified yet. Use the "
+                           "verification link sent to your email, or "
+                           "request a new one.",
+                "email_verification_required": True})
+        if user.mfa_enabled:
+            code = (body.totp_code or "").strip()
+            if not code:
+                raise HTTPException(401, {
+                    "message": "Two-factor code required",
+                    "mfa_required": True})
+            ok = False
+            try:
+                secret = mfa_svc.decrypt_secret(settings, user.mfa_secret_enc or "")
+                ok = mfa_svc.verify_code(secret, code)
+            except Exception:
+                ok = False
+            if not ok:
+                remaining = mfa_svc.consume_recovery_code(
+                    user.mfa_recovery_hashes, code)
+                if remaining is not None:
+                    user.mfa_recovery_hashes = remaining
+                    await session.commit()
+                    ok = True
+            if not ok:
+                raise HTTPException(401, {
+                    "message": "Invalid two-factor code",
+                    "mfa_required": True})
         await audit(session, user.id, "web_login", user.email)
         tokens, _ = await issue_tokens(session, user)
-        return tokens
+        return token_response(tokens)
 
     @router.post("/auth/refresh")
-    async def refresh(body: RefreshIn, session=Depends(get_session)):
+    async def refresh(request: Request, body: RefreshIn | None = None,
+                      session=Depends(get_session)):
         require_jwt()
+        plain = (body.refresh_token if body else None) \
+            or request.cookies.get(REFRESH_COOKIE)
+        if not plain:
+            raise HTTPException(401, "Invalid refresh token")
         row = await session.scalar(select(RefreshToken).where(
-            RefreshToken.token_hash == sha256_hex(body.refresh_token)))
+            RefreshToken.token_hash == sha256_hex(plain)))
         if row is None:
             raise HTTPException(401, "Invalid refresh token")
         if row.revoked_at is not None:
@@ -264,19 +416,24 @@ def build_router(settings, session_factory, ai_client=None, http_client=None) ->
         tokens, new_row = await issue_tokens(session, user, family_id=row.family_id)
         row.replaced_by_id = new_row.id
         await session.commit()
-        return tokens
+        return token_response(tokens)
 
     @router.post("/auth/logout")
-    async def logout(body: RefreshIn, session=Depends(get_session),
-                     user: WebUser = Depends(current_user)):
-        row = await session.scalar(select(RefreshToken).where(
-            RefreshToken.token_hash == sha256_hex(body.refresh_token),
-            RefreshToken.user_id == user.id))
-        if row is not None and row.revoked_at is None:
-            row.revoked_at = utcnow()
-            await session.commit()
-        await audit(session, user.id, "web_logout", user.email)
-        return {"ok": True}
+    async def logout(request: Request, body: RefreshIn | None = None,
+                     session=Depends(get_session)):
+        plain = (body.refresh_token if body else None) \
+            or request.cookies.get(REFRESH_COOKIE)
+        if plain:
+            row = await session.scalar(select(RefreshToken).where(
+                RefreshToken.token_hash == sha256_hex(plain)))
+            if row is not None and row.revoked_at is None:
+                row.revoked_at = utcnow()
+                await session.commit()
+                await audit(session, row.user_id, "web_logout", "")
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(REFRESH_COOKIE, path="/api/v1/auth",
+                               domain=settings.cookie_domain or None)
+        return response
 
     @router.get("/auth/me")
     async def me(user: WebUser = Depends(current_user)):
@@ -343,7 +500,8 @@ def build_router(settings, session_factory, ai_client=None, http_client=None) ->
         for model in (AgentStep, ApprovalRequest, AgentRun, DocumentChunk,
                       Document, WebMessage, WebConversation, WebMemory,
                       WebTask, ApiKey, RefreshToken, Integration, OAuthState,
-                      Invoice, Subscription, WebhookDelivery, UserWebhook):
+                      Invoice, Subscription, WebhookDelivery, UserWebhook,
+                      EmailToken):
             await session.execute(delete(model).where(model.user_id == uid))
         await session.execute(delete(UsageRecord).where(UsageRecord.user_id == uid))
         await session.delete(user)
@@ -593,8 +751,7 @@ def build_router(settings, session_factory, ai_client=None, http_client=None) ->
     async def prepare_chat(session, user, body: ChatIn):
         if len(body.message) > settings.max_input_chars:
             raise HTTPException(422, "Message too long")
-        flag = await session.scalar(select(FeatureFlag).where(FeatureFlag.key == "web_chat"))
-        if flag is not None and not flag.enabled:
+        if not await flag_enabled(session, "web_chat"):
             raise HTTPException(403, "Web chat is currently disabled")
         await enforce_quota(session, user)
         try:
@@ -781,8 +938,284 @@ def build_router(settings, session_factory, ai_client=None, http_client=None) ->
             if body.description is not None:
                 flag.description = body.description
         await session.commit()
+        await flags_backend.flag_set(key, body.enabled)
         await audit(session, admin.id, "feature_flag_update", f"{key}={body.enabled}")
         return {"key": flag.key, "enabled": flag.enabled, "description": flag.description}
+
+
+    # ---------- Stage 5: providers / email / Google login / MFA ----------
+    @router.get("/auth/providers")
+    async def auth_providers():
+        return {
+            "password": bool(settings.jwt_secret),
+            "google": settings.google_login_configured,
+            "email_verification": settings.smtp_configured,
+            "email_verification_required":
+                settings.require_email_verification,
+            "password_reset": settings.smtp_configured,
+            "mfa": mfa_svc.mfa_configured(settings),
+        }
+
+    async def _consume_email_token(session, plain: str, purpose: str):
+        row = await session.scalar(select(EmailToken).where(
+            EmailToken.token_hash == sha256_hex(plain or ""),
+            EmailToken.purpose == purpose))
+        if row is None or row.used_at is not None:
+            raise HTTPException(400, "Invalid or already used token")
+        expires = row.expires_at
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        if expires < datetime.now(timezone.utc):
+            raise HTTPException(400, "Token expired; request a new one")
+        user = await session.get(WebUser, row.user_id)
+        if user is None:
+            raise HTTPException(400, "Invalid token")
+        row.used_at = utcnow()
+        await session.commit()
+        return user
+
+    @router.post("/auth/verify-email")
+    async def verify_email(body: TokenIn, session=Depends(get_session)):
+        user = await _consume_email_token(session, body.token, "verify")
+        user.email_verified = True
+        await session.commit()
+        await audit(session, user.id, "email_verified", user.email)
+        return {"ok": True, "email_verified": True}
+
+    @router.post("/auth/resend-verification")
+    async def resend_verification(body: EmailIn,
+                                  session=Depends(get_session)):
+        if not settings.smtp_configured:
+            raise HTTPException(
+                503, "Email is not configured: set SMTP_HOST and "
+                     "SMTP_FROM. No email was sent.")
+        user = await session.scalar(select(WebUser).where(
+            WebUser.email == body.email.strip().lower()))
+        # Same response whether or not the account exists (no enumeration).
+        if user is not None and not user.email_verified:
+            try:
+                await send_email_token(session, user, "verify")
+            except Exception as exc:
+                raise HTTPException(502, f"Email sending failed: {exc}")
+        return {"ok": True,
+                "message": "If that account needs verification, an email "
+                           "was sent."}
+
+    @router.post("/auth/forgot-password")
+    async def forgot_password(body: EmailIn, session=Depends(get_session)):
+        if not settings.smtp_configured:
+            raise HTTPException(
+                503, "Password reset email is not configured: set "
+                     "SMTP_HOST and SMTP_FROM. No email was sent.")
+        user = await session.scalar(select(WebUser).where(
+            WebUser.email == body.email.strip().lower()))
+        if user is not None:
+            try:
+                await send_email_token(session, user, "reset")
+            except Exception as exc:
+                raise HTTPException(502, f"Email sending failed: {exc}")
+        return {"ok": True,
+                "message": "If that account exists, a reset email was sent."}
+
+    @router.post("/auth/reset-password")
+    async def reset_password(body: ResetPasswordIn,
+                             session=Depends(get_session)):
+        err = password_policy_error(body.new_password)
+        if err:
+            raise HTTPException(422, err)
+        user = await _consume_email_token(session, body.token, "reset")
+        user.password_hash = hash_password(body.new_password)
+        user.email_verified = True  # mailbox control proven
+        # Revoke every refresh session after a password reset.
+        rows = (await session.scalars(select(RefreshToken).where(
+            RefreshToken.user_id == user.id,
+            RefreshToken.revoked_at.is_(None)))).all()
+        for r in rows:
+            r.revoked_at = utcnow()
+        await session.commit()
+        await audit(session, user.id, "password_reset", user.email)
+        return {"ok": True, "message": "Password updated. Log in again."}
+
+    @router.get("/auth/google/start")
+    async def google_login_start(session=Depends(get_session)):
+        require_jwt()
+        if not settings.google_login_configured:
+            raise HTTPException(
+                503, "Google login is not configured: set "
+                     "GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and "
+                     "GOOGLE_LOGIN_REDIRECT_URI")
+        state = secrets.token_urlsafe(32)
+        session.add(OAuthState(
+            user_id=None, provider="google_login",
+            state_hash=sha256_hex(state),
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=10)))
+        await session.commit()
+        return {"authorization_url": google_svc.build_auth_url(
+            settings, state,
+            redirect_uri=settings.google_login_redirect_uri,
+            scopes=google_svc.LOGIN_SCOPES)}
+
+    @router.get("/auth/google/callback")
+    async def google_login_callback(code: str | None = None,
+                                    state: str | None = None,
+                                    error: str | None = None,
+                                    session=Depends(get_session)):
+        require_jwt()
+        if error:
+            raise HTTPException(400, f"Google login failed: {error}")
+        if not code or not state:
+            raise HTTPException(400, "Missing code or state")
+        if not settings.google_login_configured:
+            raise HTTPException(503, "Google login is not configured")
+        row = await session.scalar(select(OAuthState).where(
+            OAuthState.state_hash == sha256_hex(state),
+            OAuthState.provider == "google_login"))
+        if row is None:
+            raise HTTPException(400, "Invalid or already used OAuth state")
+        expires = row.expires_at
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        await session.delete(row)
+        await session.commit()
+        if expires < datetime.now(timezone.utc):
+            raise HTTPException(400, "OAuth state expired; try again")
+        try:
+            tokens = await google_svc.exchange_code(
+                settings, code, client=http_client,
+                redirect_uri=settings.google_login_redirect_uri)
+            access = tokens.get("access_token")
+            if not access:
+                raise google_svc.IntegrationError(
+                    502, "Google returned no access token")
+            info = await google_svc.get_userinfo(access, client=http_client)
+        except google_svc.IntegrationError as exc:
+            raise HTTPException(exc.status, exc.message)
+        email = (info.get("email") or "").strip().lower()
+        sub = info.get("sub") or ""
+        if not email or not sub:
+            raise HTTPException(502, "Google returned no email identity")
+        if info.get("email_verified") is False:
+            raise HTTPException(
+                403, "Google account email is not verified")
+        user = await session.scalar(select(WebUser).where(
+            WebUser.google_sub == sub))
+        if user is None:
+            user = await session.scalar(select(WebUser).where(
+                WebUser.email == email))
+        if user is None:
+            admins = {e.strip().lower()
+                      for e in settings.admin_emails.split(",") if e.strip()}
+            user = WebUser(
+                email=email,
+                # Random unusable password; user can set one via reset.
+                password_hash=hash_password(secrets.token_urlsafe(32)),
+                display_name=(info.get("name") or "")[:128] or None,
+                role="admin" if email in admins else "user",
+                email_verified=True, google_sub=sub)
+            session.add(user)
+            await session.commit()
+            await session.refresh(user)
+        else:
+            user.google_sub = sub
+            user.email_verified = True
+            await session.commit()
+        if not user.is_active:
+            raise HTTPException(403, "Account is suspended")
+        if user.mfa_enabled:
+            # MFA accounts must complete password + TOTP login; Google
+            # alone does not bypass the second factor.
+            if settings.frontend_url:
+                return RedirectResponse(
+                    settings.frontend_url.rstrip("/")
+                    + "/login?error=mfa_required", status_code=302)
+            raise HTTPException(401, {
+                "message": "Two-factor authentication is enabled; log in "
+                           "with password and code",
+                "mfa_required": True})
+        await audit(session, user.id, "google_login", email)
+        tokens, _ = await issue_tokens(session, user)
+        if settings.frontend_url:
+            response = RedirectResponse(
+                settings.frontend_url.rstrip("/") + "/dashboard",
+                status_code=302)
+            set_refresh_cookie(response, tokens["refresh_token"])
+            return response
+        return token_response(tokens)
+
+    @router.get("/auth/mfa/status")
+    async def mfa_status(user: WebUser = Depends(current_user)):
+        return {"enabled": bool(user.mfa_enabled),
+                "configured": mfa_svc.mfa_configured(settings),
+                "recovery_codes_remaining": len(
+                    [h for h in (user.mfa_recovery_hashes or "").split(",")
+                     if h])}
+
+    @router.post("/auth/mfa/setup")
+    async def mfa_setup(session=Depends(get_session),
+                        user: WebUser = Depends(current_user)):
+        if user.mfa_enabled:
+            raise HTTPException(409, "MFA is already enabled; disable it first")
+        if not mfa_svc.mfa_configured(settings):
+            raise HTTPException(
+                503, "MFA is not configured: set INTEGRATION_ENCRYPTION_KEY "
+                     "(secrets are stored encrypted, never plaintext)")
+        secret = mfa_svc.new_secret()
+        try:
+            user.mfa_secret_enc = mfa_svc.encrypt_secret(settings, secret)
+        except EncryptionNotConfigured as exc:
+            raise HTTPException(503, str(exc))
+        await session.commit()
+        return {"secret": secret,
+                "otpauth_uri": mfa_svc.provisioning_uri(secret, user.email),
+                "note": "Add this to your authenticator app, then confirm "
+                        "with a 6-digit code to enable MFA."}
+
+    @router.post("/auth/mfa/enable")
+    async def mfa_enable(body: MfaCodeIn, session=Depends(get_session),
+                         user: WebUser = Depends(current_user)):
+        if user.mfa_enabled:
+            raise HTTPException(409, "MFA is already enabled")
+        if not user.mfa_secret_enc:
+            raise HTTPException(400, "Start MFA setup first")
+        try:
+            secret = mfa_svc.decrypt_secret(settings, user.mfa_secret_enc)
+        except Exception:
+            raise HTTPException(503, "MFA secret cannot be decrypted; "
+                                     "run setup again")
+        if not mfa_svc.verify_code(secret, body.code):
+            raise HTTPException(401, "Invalid two-factor code")
+        codes = mfa_svc.new_recovery_codes()
+        user.mfa_enabled = True
+        user.mfa_recovery_hashes = mfa_svc.hash_recovery_codes(codes)
+        await session.commit()
+        await audit(session, user.id, "mfa_enabled", user.email)
+        return {"enabled": True, "recovery_codes": codes,
+                "note": "Save these recovery codes now — shown only once."}
+
+    @router.post("/auth/mfa/disable")
+    async def mfa_disable(body: MfaDisableIn, session=Depends(get_session),
+                          user: WebUser = Depends(current_user)):
+        if not user.mfa_enabled:
+            raise HTTPException(400, "MFA is not enabled")
+        if not verify_password(body.password, user.password_hash):
+            raise HTTPException(401, "Password confirmation failed")
+        ok = False
+        try:
+            secret = mfa_svc.decrypt_secret(settings, user.mfa_secret_enc or "")
+            ok = mfa_svc.verify_code(secret, body.code)
+        except Exception:
+            ok = False
+        if not ok:
+            ok = mfa_svc.consume_recovery_code(
+                user.mfa_recovery_hashes, body.code) is not None
+        if not ok:
+            raise HTTPException(401, "Invalid two-factor code")
+        user.mfa_enabled = False
+        user.mfa_secret_enc = None
+        user.mfa_recovery_hashes = ""
+        await session.commit()
+        await audit(session, user.id, "mfa_disabled", user.email)
+        return {"enabled": False}
 
     # ---------- V2 Stage 2: RAG + multi-agent ----------
     router.include_router(build_stage2_router(

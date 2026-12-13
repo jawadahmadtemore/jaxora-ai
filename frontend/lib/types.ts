@@ -14,6 +14,7 @@ export interface User {
   id: number; email: string; display_name: string | null;
   role: "admin" | "user"; plan: string; language: Language;
   is_active: boolean; created_at: string | null;
+  email_verified?: boolean; mfa_enabled?: boolean;
 }
 export interface Tokens {
   access_token: string; refresh_token: string; token_type: string;
@@ -147,3 +148,12 @@ export const WEBHOOK_EVENTS = [
   "subscription.changed",
 ] as const;
 export const API_KEY_SCOPES = ["chat", "documents", "agents", "read"] as const;
+
+export interface AuthProviders {
+  password: boolean; google: boolean;
+  email_verification: boolean; email_verification_required: boolean;
+  password_reset: boolean; mfa: boolean;
+}
+export interface MfaStatus {
+  enabled: boolean; configured: boolean; recovery_codes_remaining: number;
+}

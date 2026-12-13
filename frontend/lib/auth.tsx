@@ -1,13 +1,13 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api, clearTokens, getRefreshToken, setSessionLostHandler, storeTokens } from "./api";
+import { api, clearTokens, setSessionLostHandler, storeTokens } from "./api";
 import type { Language, Tokens, User } from "./types";
 import { useI18n } from "./i18n";
 
 interface AuthCtx {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<User>;
+  login: (email: string, password: string, totpCode?: string) => Promise<User>;
   register: (email: string, password: string, displayName: string,
              language: Language) => Promise<User>;
   logout: () => Promise<void>;
@@ -29,23 +29,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setSessionLostHandler(() => setUser(null));
     (async () => {
-      if (getRefreshToken()) {
-        try {
-          // api() has no access token yet: force one refresh round-trip by
-          // calling /auth/me — the 401 handler refreshes and retries.
-          const me = await api<User>("/auth/me");
-          setUser(me);
-          if (me.language) setLang(me.language);
-        } catch { clearTokens(); }
-      }
+      try {
+        // No access token yet: /auth/me 401s, the api client refreshes
+        // via the httpOnly cookie and retries. No cookie -> stays logged out.
+        const me = await api<User>("/auth/me");
+        setUser(me);
+        if (me.language) setLang(me.language);
+      } catch { clearTokens(); }
       setLoading(false);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (
+    email: string, password: string, totpCode?: string,
+  ) => {
     const tokens = await api<Tokens>("/auth/login", {
-      method: "POST", body: { email, password }, auth: false,
+      method: "POST", auth: false,
+      body: { email, password, totp_code: totpCode || null },
     });
     storeTokens(tokens);
     setUser(tokens.user);
@@ -66,10 +67,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    const refresh = getRefreshToken();
     try {
-      if (refresh)
-        await api("/auth/logout", { method: "POST", body: { refresh_token: refresh } });
+      await api("/auth/logout", { method: "POST", body: {} });
     } catch { /* local logout regardless */ }
     clearTokens();
     setUser(null);

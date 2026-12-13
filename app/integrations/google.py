@@ -78,12 +78,16 @@ async def _request(client, method, url, **kwargs):
     return resp.json() if resp.content else {}
 
 
-def build_auth_url(settings, state: str) -> str:
+LOGIN_SCOPES = ["openid", "email", "profile"]
+
+
+def build_auth_url(settings, state: str, *, redirect_uri: str | None = None,
+                   scopes: list[str] | None = None) -> str:
     params = {
         "client_id": settings.google_client_id,
-        "redirect_uri": settings.google_redirect_uri,
+        "redirect_uri": redirect_uri or settings.google_redirect_uri,
         "response_type": "code",
-        "scope": " ".join(GOOGLE_SCOPES),
+        "scope": " ".join(scopes or GOOGLE_SCOPES),
         "access_type": "offline",
         "prompt": "consent",
         "state": state,
@@ -91,12 +95,13 @@ def build_auth_url(settings, state: str) -> str:
     return f"{AUTH_URL}?{urlencode(params)}"
 
 
-async def exchange_code(settings, code: str, client=None) -> dict:
+async def exchange_code(settings, code: str, client=None,
+                        redirect_uri: str | None = None) -> dict:
     return await _request(client, "POST", TOKEN_URL, data={
         "code": code,
         "client_id": settings.google_client_id,
         "client_secret": settings.google_client_secret,
-        "redirect_uri": settings.google_redirect_uri,
+        "redirect_uri": redirect_uri or settings.google_redirect_uri,
         "grant_type": "authorization_code",
     })
 

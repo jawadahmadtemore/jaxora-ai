@@ -1,13 +1,16 @@
-# JAXORA AI V2 Stage 1 — local/VPS stack (app + PostgreSQL + Redis).
-# Copy .env.example to .env and fill values first. Redis is provisioned
-# for later stages (rate limiting / Celery); Stage 1 does not require it.
+# JAXORA AI — local/VPS dev stack (app + PostgreSQL + Redis).
+# Copy .env.example to .env and fill values first. Stage 5: Redis is
+# used for rate limiting/cache when REDIS_URL is set; the optional
+# Celery worker runs only with: docker compose --profile worker up
+# (set CELERY_BROKER_URL=redis://redis:6379/1 in .env to enable queueing).
+# Production: use docker-compose.prod.yml instead.
 services:
   app:
     build: .
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://jaxora:${POSTGRES_PASSWORD:-change-me}@postgres:5432/jaxora
+      DATABASE_URL: postgresql+asyncpg://jaxora:jaxora@postgres:5432/jaxora
       API_HOST: "0.0.0.0"
       API_PORT: "8000"
     ports:
@@ -17,13 +20,28 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+  worker:
+    build: .
+    profiles: ["worker"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://jaxora:jaxora@postgres:5432/jaxora
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+    command: celery -A app.tasks.celery_app:celery_app worker --loglevel=info --concurrency=2
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     restart: unless-stopped
     environment:
       POSTGRES_DB: jaxora
       POSTGRES_USER: jaxora
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_PASSWORD: jaxora
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:

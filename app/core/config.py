@@ -145,6 +145,42 @@ class Settings(BaseSettings):
     # Outbound user-webhook delivery attempts (bounded retry).
     webhook_max_attempts: int = 3
 
+    # --- V2 Stage 5 (2.0.0): optional infra + auth hardening ---
+    # Redis: rate limiting + feature-flag cache. Empty/unreachable =
+    # in-memory fallback (Render free / Termux keep working).
+    redis_url: str = ""
+    # Celery broker (e.g. redis://redis:6379/1). Empty = background jobs
+    # (document embedding, webhook delivery) run synchronously inline.
+    celery_broker_url: str = ""
+    celery_result_backend: str = ""
+    # Observability
+    log_format: str = "text"  # text | json
+    sentry_dsn: str = ""
+    sentry_traces_sample_rate: float = 0.0
+    # pgvector (PostgreSQL + extension only; JSON cosine stays default)
+    pgvector_enabled: bool = False
+    embedding_dimensions: int = 1536
+    # Refresh-token cookie (httpOnly). COOKIE_SECURE=true behind HTTPS;
+    # set false only for plain-http local development.
+    cookie_secure: bool = True
+    cookie_domain: str = ""
+    cookie_samesite: str = "lax"  # lax | strict | none (none needs Secure)
+    # Email (verification + password reset) via SMTP. Unset = endpoints
+    # return an honest 503; tokens are never logged unless debug is on.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
+    email_debug_log: bool = False
+    require_email_verification: bool = False
+    email_token_hours: int = 24
+    # Google OAuth *login* (separate redirect from the Gmail/Calendar
+    # integration callback; same Google Cloud OAuth client can be reused
+    # if both redirect URIs are registered there).
+    google_login_redirect_uri: str = ""
+
     # Limits / retention
     rate_limit_per_minute: int = 20
     max_input_chars: int = 8000
@@ -195,6 +231,15 @@ class Settings(BaseSettings):
     def plan_document_quota(self, plan: str) -> int:
         plan = (plan or "free").lower()
         return getattr(self, f"quota_{plan}_documents", self.quota_free_documents)
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from)
+
+    @property
+    def google_login_configured(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret
+                    and self.google_login_redirect_uri)
 
     @property
     def google_configured(self) -> bool:

@@ -4,57 +4,68 @@ export const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000"
 ).replace(/\/$/, "");
 const BASE = `${API_URL}/api/v1`;
-const REFRESH_KEY = "jaxora_refresh_token";
 
-// Access token lives only in memory; the refresh token is in localStorage
-// (documented tradeoff in docs/SECURITY_V2.md — httpOnly cookies are the
-// future hardening step and need a backend change).
+// Stage 5: access token lives only in memory; the refresh token is an
+// httpOnly cookie set by the backend (never readable from JS, never in
+// localStorage). All requests send credentials so the cookie flows.
 let accessToken: string | null = null;
 let onSessionLost: (() => void) | null = null;
 
 export function setAccessToken(token: string | null) { accessToken = token; }
 export function setSessionLostHandler(fn: () => void) { onSessionLost = fn; }
-export function getRefreshToken(): string | null {
-  try { return localStorage.getItem(REFRESH_KEY); } catch { return null; }
-}
 export function storeTokens(tokens: Tokens) {
   accessToken = tokens.access_token;
-  try { localStorage.setItem(REFRESH_KEY, tokens.refresh_token); } catch { /* ignore */ }
 }
 export function clearTokens() {
   accessToken = null;
-  try { localStorage.removeItem(REFRESH_KEY); } catch { /* ignore */ }
+  // Remove any pre-2.0.0 localStorage refresh token from older builds.
+  try { localStorage.removeItem("jaxora_refresh_token"); } catch { /* ignore */ }
 }
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  detail: unknown;
+  constructor(status: number, message: string, detail?: unknown) {
     super(message);
     this.status = status;
+    this.detail = detail;
+  }
+  get mfaRequired(): boolean {
+    return Boolean(
+      this.detail && typeof this.detail === "object" &&
+      (this.detail as { mfa_required?: boolean }).mfa_required);
   }
 }
 
-async function parseError(res: Response): Promise<string> {
+async function parseError(res: Response): Promise<ApiError> {
   try {
     const data = await res.json();
-    if (typeof data?.detail === "string") return data.detail;
+    if (typeof data?.detail === "string")
+      return new ApiError(res.status, data.detail, data.detail);
+    if (data?.detail && typeof data.detail === "object" &&
+        !Array.isArray(data.detail))
+      return new ApiError(
+        res.status,
+        String(data.detail.message || `Request failed (${res.status})`),
+        data.detail);
     if (Array.isArray(data?.detail))
-      return data.detail.map((d: { msg?: string }) => d.msg || "error").join("; ");
+      return new ApiError(res.status,
+        data.detail.map((d: { msg?: string }) => d.msg || "error").join("; "),
+        data.detail);
   } catch { /* non-JSON */ }
-  return `Request failed (${res.status})`;
+  return new ApiError(res.status, `Request failed (${res.status})`);
 }
 
 let refreshing: Promise<boolean> | null = null;
 async function tryRefresh(): Promise<boolean> {
   if (refreshing) return refreshing;
   refreshing = (async () => {
-    const refresh = getRefreshToken();
-    if (!refresh) return false;
     try {
       const res = await fetch(`${BASE}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refresh }),
+        credentials: "include",
+        body: JSON.stringify({}),
       });
       if (!res.ok) return false;
       storeTokens((await res.json()) as Tokens);
@@ -82,7 +93,7 @@ async function rawFetch(path: string, opts: Options): Promise<Response> {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.body);
   }
-  return fetch(`${BASE}${path}`, { method: opts.method || "GET", headers, body });
+  return fetch(`${BASE}${path}`, { method: opts.method || "GET", headers, body, credentials: "include" });
 }
 
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
@@ -92,7 +103,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   } catch {
     throw new ApiError(0, "Cannot reach the JAXORA server. Check your connection or try again shortly (the free server may be waking up).");
   }
-  if (res.status === 401 && opts.auth !== false && getRefreshToken()) {
+  if (res.status === 401 && opts.auth !== false) {
     if (await tryRefresh()) {
       res = await rawFetch(path, opts);
     } else {
@@ -100,7 +111,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
       onSessionLost?.();
     }
   }
-  if (!res.ok) throw new ApiError(res.status, await parseError(res));
+  if (!res.ok) throw await parseError(res);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
@@ -113,6 +124,7 @@ export async function streamChat(
              output_tokens: number; cost_usd: number }> {
   const doFetch = () => fetch(`${BASE}/chat/stream`, {
     method: "POST",
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
@@ -123,11 +135,11 @@ export async function streamChat(
   try { res = await doFetch(); } catch {
     throw new ApiError(0, "Cannot reach the JAXORA server.");
   }
-  if (res.status === 401 && getRefreshToken()) {
+  if (res.status === 401) {
     if (await tryRefresh()) res = await doFetch();
     else { clearTokens(); onSessionLost?.(); }
   }
-  if (!res.ok || !res.body) throw new ApiError(res.status, await parseError(res));
+  if (!res.ok || !res.body) throw await parseError(res);
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();

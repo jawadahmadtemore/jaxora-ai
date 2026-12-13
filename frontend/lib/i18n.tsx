@@ -1,11 +1,13 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { Language } from "./types";
+import { translate } from "./translate";
 import { LANGUAGES } from "./types";
 
 // Full UI strings: en / ps / fa. ar / ur / es / fr / de are partial and
 // fall back to English for missing keys (documented in docs/FRONTEND.md).
 type Dict = Record<string, string>;
+export { translate };
 
 const en: Dict = {
   nav_home: "Home", nav_features: "Features", nav_pricing: "Pricing",
@@ -84,6 +86,24 @@ const en: Dict = {
   scopes: "Scopes", phone_number: "Phone number",
   whatsapp_inbox: "WhatsApp inbox", auto_reply: "Auto-reply",
   admin_only_note: "Admin only",
+  forgot_password: "Forgot password?", reset_password: "Reset password",
+  new_password: "New password", send_reset_link: "Send reset link",
+  reset_sent: "If that account exists, a reset email was sent.",
+  password_updated: "Password updated. Log in again.",
+  verify_email: "Verify email", email_verified: "Email verified",
+  email_not_verified: "Email not verified yet",
+  resend_verification: "Resend verification email",
+  verification_sent: "If that account needs verification, an email was sent.",
+  verifying: "Verifying your email…", verify_failed: "Verification failed. The link may have expired.",
+  google_login: "Continue with Google",
+  mfa: "Two-factor authentication (MFA)", mfa_code: "6-digit code",
+  mfa_required_note: "Enter the 6-digit code from your authenticator app (or a recovery code).",
+  mfa_enable: "Enable MFA", mfa_disable: "Disable MFA",
+  mfa_setup_note: "Add this secret to your authenticator app, then confirm with a code.",
+  mfa_recovery_once: "Save these recovery codes now — shown only once.",
+  mfa_enabled_note: "MFA is enabled on your account.",
+  mfa_not_configured: "MFA is not configured on the server (INTEGRATION_ENCRYPTION_KEY).",
+  confirm: "Confirm", back_to_login: "Back to log in",
 };
 
 const ps: Dict = {
@@ -163,6 +183,24 @@ const ps: Dict = {
   scopes: "اجازې", phone_number: "د ټیلیفون شمېره",
   whatsapp_inbox: "د WhatsApp پیغامونه", auto_reply: "اتومات ځواب",
   admin_only_note: "یوازې مدیر",
+  forgot_password: "پاسورډ دې هېر شو؟", reset_password: "پاسورډ بدل کړه",
+  new_password: "نوی پاسورډ", send_reset_link: "د بدلولو لینک ولېږه",
+  reset_sent: "که حساب وي، ایمیل ولېږل شو.",
+  password_updated: "پاسورډ بدل شو. بیا ننوځه.",
+  verify_email: "ایمیل تایید کړه", email_verified: "ایمیل تایید شوی",
+  email_not_verified: "ایمیل لا نه دی تایید شوی",
+  resend_verification: "د تایید ایمیل بیا ولېږه",
+  verification_sent: "که حساب تایید ته اړتیا ولري، ایمیل ولېږل شو.",
+  verifying: "ایمیل تاییدېږي…", verify_failed: "تایید ناکام شو. لینک ښايي ختم شوی وي.",
+  google_login: "له Google سره دوام ورکړه",
+  mfa: "دوه پړاوه امنیت (MFA)", mfa_code: "۶ عددي کوډ",
+  mfa_required_note: "د Authenticator اپ ۶ عددي کوډ ولیکه (یا recovery کوډ).",
+  mfa_enable: "MFA فعال کړه", mfa_disable: "MFA بند کړه",
+  mfa_setup_note: "دا پټ کوډ په Authenticator اپ کې واچوه، بیا په کوډ یې تایید کړه.",
+  mfa_recovery_once: "دا recovery کوډونه اوس وساته — یوازې یو ځل ښکاري.",
+  mfa_enabled_note: "MFA ستا په حساب کې فعال دی.",
+  mfa_not_configured: "په سرور کې MFA نه دی تنظیم شوی.",
+  confirm: "تایید", back_to_login: "بېرته ننوتلو ته",
 };
 
 const fa: Dict = {
@@ -242,6 +280,24 @@ const fa: Dict = {
   scopes: "دسترسی‌ها", phone_number: "شماره تلفن",
   whatsapp_inbox: "پیام‌های WhatsApp", auto_reply: "پاسخ خودکار",
   admin_only_note: "فقط مدیر",
+  forgot_password: "رمز عبور را فراموش کردید؟", reset_password: "تغییر رمز عبور",
+  new_password: "رمز عبور جدید", send_reset_link: "ارسال لینک تغییر",
+  reset_sent: "اگر حساب وجود داشته باشد، ایمیل ارسال شد.",
+  password_updated: "رمز عبور تغییر کرد. دوباره وارد شوید.",
+  verify_email: "تأیید ایمیل", email_verified: "ایمیل تأیید شده",
+  email_not_verified: "ایمیل هنوز تأیید نشده",
+  resend_verification: "ارسال دوباره ایمیل تأیید",
+  verification_sent: "اگر حساب نیاز به تأیید داشته باشد، ایمیل ارسال شد.",
+  verifying: "در حال تأیید ایمیل…", verify_failed: "تأیید ناموفق بود. شاید لینک منقضی شده باشد.",
+  google_login: "ادامه با Google",
+  mfa: "احراز هویت دو مرحله‌ای (MFA)", mfa_code: "کد ۶ رقمی",
+  mfa_required_note: "کد ۶ رقمی برنامه Authenticator را وارد کنید (یا کد بازیابی).",
+  mfa_enable: "فعال‌سازی MFA", mfa_disable: "غیرفعال‌سازی MFA",
+  mfa_setup_note: "این کد محرمانه را در برنامه Authenticator اضافه کنید، سپس با کد تأیید کنید.",
+  mfa_recovery_once: "این کدهای بازیابی را حالا ذخیره کنید — فقط یک بار نشان داده می‌شوند.",
+  mfa_enabled_note: "MFA در حساب شما فعال است.",
+  mfa_not_configured: "MFA در سرور تنظیم نشده است.",
+  confirm: "تأیید", back_to_login: "بازگشت به ورود",
 };
 
 // Partial dictionaries (fallback to English) — see docs/FRONTEND.md.
@@ -280,6 +336,6 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     try { localStorage.setItem("jaxora_lang", l); } catch { /* ignore */ }
   }, []);
   const t = useCallback(
-    (key: string) => DICTS[lang][key] || en[key] || key, [lang]);
+    (key: string) => translate(DICTS, lang, key), [lang]);
   return <Ctx.Provider value={{ lang, setLang, t, rtl }}>{children}</Ctx.Provider>;
 }

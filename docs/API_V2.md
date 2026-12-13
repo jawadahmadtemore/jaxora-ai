@@ -101,3 +101,26 @@ auth endpoints return **503** (never an insecure default).
   HMAC keyed by hex sha256(secret).
 - `POST /api-keys` accepts `scopes` (chat/documents/agents/read),
   enforced on X-API-Key requests; empty/legacy keys = all scopes.
+
+
+## Stage 5 (2.0.0) additions
+
+- `GET /auth/providers` — which login methods are configured.
+- `POST /auth/verify-email` `{token}`, `POST /auth/resend-verification`
+  `{email}`, `POST /auth/forgot-password` `{email}`,
+  `POST /auth/reset-password` `{token, new_password}` — SMTP-gated
+  (503 when `SMTP_HOST/SMTP_FROM` unset).
+- `GET /auth/google/start` → `{authorization_url}`;
+  `GET /auth/google/callback` sets the refresh cookie and redirects to
+  `FRONTEND_URL/dashboard` (or returns tokens JSON without FRONTEND_URL).
+- MFA: `GET /auth/mfa/status`, `POST /auth/mfa/setup`,
+  `POST /auth/mfa/enable` `{code}`, `POST /auth/mfa/disable`
+  `{password, code}`. Login accepts `totp_code`; when MFA is enabled
+  and the code is missing/invalid the 401 detail is
+  `{"message": ..., "mfa_required": true}`.
+- Login/register/refresh set the `jaxora_refresh` httpOnly cookie;
+  `POST /auth/refresh` and `/auth/logout` accept an empty body and use
+  the cookie (body token still accepted for API clients).
+- Ops (outside /api/v1): `GET /health`, `GET /health/deep`,
+  `GET /metrics` (Prometheus text). Every response carries
+  `X-Request-ID`.

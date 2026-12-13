@@ -107,3 +107,17 @@ Frontend/user dashboard (Next.js), admin UI, real integrations
 (Gmail/Calendar/WhatsApp OAuth), billing/payments, Redis/Celery +
 monitoring, pgvector, production VPS deployment. See
 `docs/MIGRATION_V2.md`.
+
+
+## Stage 5: background embedding + optional pgvector
+
+- With `CELERY_BROKER_URL` set (and a worker running), document upload
+  returns `status: "processing"` and embedding finishes in the worker;
+  without it, embedding runs inline and upload returns `ready`. Same
+  code path (`app/rag/service.py` create chunks → embed chunks).
+- pgvector: on PostgreSQL with the extension available, run migrations
+  with `PGVECTOR_ENABLED=true` to add `document_chunks.embedding_vec`
+  + ivfflat index; semantic search then uses pgvector cosine distance,
+  with automatic JSON-cosine fallback on any error. Default off.
+  The production compose stack uses the `pgvector/pgvector:pg16` image.
+  Live pgvector behavior is untested without a real server.

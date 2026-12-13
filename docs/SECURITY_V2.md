@@ -37,3 +37,25 @@ raw HTML, and short access-token life + refresh rotation/reuse
 detection). The planned hardening is an httpOnly, Secure, SameSite
 refresh cookie set by the backend — that needs a backend auth change
 and is scheduled with the Phase 11 security pass, not silently assumed.
+
+
+## Stage 5 (2.0.0) auth hardening
+
+- Refresh tokens are delivered as httpOnly cookies (`jaxora_refresh`,
+  path `/api/v1/auth`, `COOKIE_SECURE` default true, SameSite from
+  `COOKIE_SAMESITE`, optional `COOKIE_DOMAIN`). The web frontend keeps
+  only the short-lived access token in memory and never stores refresh
+  tokens in localStorage (pre-2.0.0 stored values are removed on
+  logout/session loss). API clients may still send the refresh token
+  in the request body. CORS remains an explicit-origin allowlist, which
+  is what makes credentialed cookie requests safe.
+- Email verification/password-reset tokens are random, hashed at rest,
+  single-use, expiring (`EMAIL_TOKEN_HOURS`). SMTP unset = honest 503.
+  Tokens are never logged unless `EMAIL_DEBUG_LOG=true` (local dev
+  only). Forgot/resend responses do not reveal whether an account
+  exists. Password reset revokes all refresh sessions.
+- Google login verifies the Google email, links by Google subject ID,
+  and does not bypass MFA: MFA-enabled accounts must use password+TOTP.
+- MFA TOTP secrets are Fernet-encrypted with
+  `INTEGRATION_ENCRYPTION_KEY` (setup is 503 without it); recovery
+  codes are shown once and stored as SHA-256 hashes, each single-use.

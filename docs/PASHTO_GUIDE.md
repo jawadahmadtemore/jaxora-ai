@@ -431,3 +431,55 @@ git push
 `cat VERSION` باید `2.0.0a4` وښیي او `OK` باید راشي. بیا په Render کې
 دواړه سروسونه **Manual Deploy → Deploy latest commit** کړئ او پورته
 ارزښتونه چې غواړئ واچوئ (ټول اختیاري دي).
+
+## ۱۳. V2.0.0 وروستۍ نسخه (Stage 5) — امنیت او چلول
+
+دا وروستۍ V2 نسخه ده. نوي شیان:
+
+- **خوندي ننوتل:** Refresh ټوکن اوس په httpOnly cookie کې دی (په
+  براوزر کې نه ښکاري). په Settings کې **MFA** (دوه پړاوه امنیت)
+  فعالولی شې — Authenticator اپ ته اړتیا لري.
+- **ایمیل تایید او پاسورډ بدلول:** یوازې هغه وخت کار کوي چې په
+  سرور کې SMTP تنظیم وي، کنه په رښتیا به ووایي چې نه دی تنظیم شوی.
+- **Google ننوتل:** که Google تنظیم وي، په Login پاڼه کې تڼۍ ښکاري.
+- **Redis / Celery / pgvector:** اختیاري دي. په Render وړیا کې یې
+  خالي پرېږده — هر څه به همداسې کار کوي (jobs به همدلته چلېږي).
+  په Hostinger VPS کې په خپله فعالېږي.
+
+**GitHub ته پورته کول (update ZIP):**
+```bash
+cd ~
+unzip -o ~/storage/downloads/JAXORA-AI-v2.0.0-update.zip -d ~
+cd ~/JAXORA-AI
+cat VERSION
+ls docs/RELEASE_2.0.0.md docker-compose.prod.yml
+git add .
+git diff --cached --name-only | grep -E '^\.env$|\.db$|node_modules|^\\.next' && echo "STOP" || echo "OK"
+git commit -m "JAXORA AI v2.0.0: Stage 5 quality, deployment, auth hardening"
+git push
+```
+`cat VERSION` باید `2.0.0` وښیي او `OK` باید راشي.
+
+**Render کې چلول (ټېسټ):** بشپړ ګامونه په `docs/DEPLOY_RENDER.md`
+کې دي. لنډیز: دواړه سروسونه Manual Deploy کړه، په backend کې دا
+نوي ارزښتونه وګوره (هر یو جلا):
+```
+COOKIE_SECURE=true
+COOKIE_SAMESITE=lax
+LOG_FORMAT=json
+CORS_ORIGINS=https://jaxora-frontend.onrender.com
+FRONTEND_URL=https://jaxora-frontend.onrender.com
+```
+بیا `https://jaxora-ai.onrender.com/health/deep` خلاص کړه — باید
+`version: 2.0.0` او database `ok` وښیي. اختیاري ارزښتونه
+(SMTP، Google login، Redis، Sentry) په هماغه لارښود کې جلا جلا
+لیکل شوي دي؛ بې له هغو هم بوټ او وېب‌سایټ کار کوي.
+
+**Hostinger VPS (وروسته، دایمي کور):** بشپړ ګامونه په
+`docs/DEPLOY_HOSTINGER.md` کې دي: ډومین، Docker، `.env`، TLS
+سرټیفیکېټ، بیا یوازې دا کمانډ:
+```bash
+bash scripts/deploy_hostinger.sh
+```
+بېک‌اپ: `bash scripts/backup.sh` — بېرته راګرځول:
+`bash scripts/restore.sh backups/<file>`.

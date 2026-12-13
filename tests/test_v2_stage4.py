@@ -539,4 +539,4 @@ def test_migration_0004_on_temp_sqlite(tmp_path):
     columns = {r[1] for r in conn.execute("PRAGMA table_info(api_keys)")}
     assert "scopes" in columns
     version = conn.execute("SELECT version_num FROM alembic_version").fetchone()
-    assert version[0] == "0004_v2_stage4"
+    assert version[0] == "0005_v2_stage5"  # head moved in Stage 5

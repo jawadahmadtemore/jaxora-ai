@@ -1,4 +1,7 @@
-# Production extras (VPS / PostgreSQL). Kept separate because asyncpg needs
-# compilation on some Android/Termux setups; V1 local use is SQLite.
+# Production extras (VPS / PostgreSQL / workers). Kept separate because
+# asyncpg/celery are heavy on Android/Termux; local use is SQLite and
+# every Stage 5 service degrades honestly when not configured.
 -r requirements.txt
 asyncpg>=0.29,<1
+celery[redis]>=5.4,<6
+sentry-sdk>=2,<3

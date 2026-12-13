@@ -13,3 +13,7 @@ venv/
 node_modules/
 .next/
 frontend/.env.local
+
+# Backups + TLS certificates (never commit)
+backups/
+deploy/certs/*.pem

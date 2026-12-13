@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, clearTokens } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { API_KEY_SCOPES, LANGUAGES, type ApiKeyItem, type Language, type Usage } from "@/lib/types";
+import { API_KEY_SCOPES, LANGUAGES, type ApiKeyItem, type Language, type MfaStatus, type Usage } from "@/lib/types";
 import { btn, btnGhost, card, ErrorBox, input, QuotaBar, Spinner } from "@/components/ui";
 
 export default function SettingsPage() {
@@ -21,13 +21,20 @@ export default function SettingsPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [mfa, setMfa] = useState<MfaStatus | null>(null);
+  const [mfaSecret, setMfaSecret] = useState("");
+  const [mfaUri, setMfaUri] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaPassword, setMfaPassword] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     try {
-      const [u, k] = await Promise.all([
+      const [u, k, m] = await Promise.all([
         api<Usage>("/usage"), api<ApiKeyItem[]>("/api-keys"),
+        api<MfaStatus>("/auth/mfa/status").catch(() => null),
       ]);
-      setUsage(u); setKeys(k);
+      setUsage(u); setKeys(k); setMfa(m);
     } catch (e) { setError(e instanceof Error ? e.message : t("error")); }
     finally { setLoading(false); }
   }, [t]);
@@ -60,6 +67,48 @@ export default function SettingsPage() {
   async function revokeKey(id: number) {
     try { await api(`/api-keys/${id}`, { method: "DELETE" }); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : t("error")); }
+  }
+
+  async function resendVerification() {
+    setError(""); setNotice("");
+    try {
+      await api("/auth/resend-verification", {
+        method: "POST", auth: false, body: { email: user?.email },
+      });
+      setNotice(t("verification_sent"));
+    } catch (e) { setError(e instanceof Error ? e.message : t("error")); }
+  }
+
+  async function mfaSetup() {
+    setError("");
+    try {
+      const res = await api<{ secret: string; otpauth_uri: string }>(
+        "/auth/mfa/setup", { method: "POST", body: {} });
+      setMfaSecret(res.secret); setMfaUri(res.otpauth_uri);
+    } catch (e) { setError(e instanceof Error ? e.message : t("error")); }
+  }
+
+  async function mfaEnable() {
+    setError("");
+    try {
+      const res = await api<{ recovery_codes: string[] }>(
+        "/auth/mfa/enable", { method: "POST", body: { code: mfaCode.trim() } });
+      setRecoveryCodes(res.recovery_codes);
+      setMfaSecret(""); setMfaUri(""); setMfaCode("");
+      await refreshUser(); await load();
+    } catch (e) { setError(e instanceof Error ? e.message : t("error")); }
+  }
+
+  async function mfaDisable() {
+    setError("");
+    try {
+      await api("/auth/mfa/disable", {
+        method: "POST",
+        body: { password: mfaPassword, code: mfaCode.trim() },
+      });
+      setMfaPassword(""); setMfaCode(""); setRecoveryCodes([]);
+      await refreshUser(); await load();
+    } catch (e) { setError(e instanceof Error ? e.message : t("error")); }
   }
 
   async function exportData() {
@@ -129,6 +178,70 @@ export default function SettingsPage() {
           </p>
         </section>
       )}
+
+
+      <section className={card + " space-y-3"}>
+        <h2 className="font-bold">{t("mfa")}</h2>
+        <p className="text-sm">
+          {user.email_verified ? t("email_verified") + " ✓"
+            : t("email_not_verified")}
+          {!user.email_verified && (
+            <button className={btnGhost + " ms-2"} onClick={resendVerification}>
+              {t("resend_verification")}
+            </button>
+          )}
+        </p>
+        {mfa && !mfa.configured && !mfa.enabled && (
+          <p className="text-sm text-slate-500">{t("mfa_not_configured")}</p>
+        )}
+        {mfa?.enabled ? (
+          <>
+            <p className="text-sm text-green-600">{t("mfa_enabled_note")}</p>
+            <div className="flex flex-wrap gap-2">
+              <input className={input} type="password" dir="ltr"
+                placeholder={t("password")} value={mfaPassword}
+                onChange={(e) => setMfaPassword(e.target.value)} />
+              <input className={input} dir="ltr" placeholder={t("mfa_code")}
+                value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} />
+              <button className={btnGhost} disabled={!mfaPassword || !mfaCode}
+                onClick={mfaDisable}>{t("mfa_disable")}</button>
+            </div>
+          </>
+        ) : mfa?.configured && (
+          <>
+            {!mfaSecret && (
+              <button className={btn} onClick={mfaSetup}>{t("mfa_enable")}</button>
+            )}
+            {mfaSecret && (
+              <div className="space-y-2 text-sm">
+                <p>{t("mfa_setup_note")}</p>
+                <code className="block break-all rounded bg-slate-100 dark:bg-slate-800 p-2" dir="ltr">
+                  {mfaSecret}
+                </code>
+                <code className="block break-all text-xs text-slate-500" dir="ltr">
+                  {mfaUri}
+                </code>
+                <div className="flex gap-2">
+                  <input className={input} dir="ltr" placeholder={t("mfa_code")}
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value)} />
+                  <button className={btn} disabled={!mfaCode} onClick={mfaEnable}>
+                    {t("confirm")}
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+        {recoveryCodes.length > 0 && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/40 p-3 text-sm">
+            <p className="font-medium">{t("mfa_recovery_once")}</p>
+            <ul className="mt-1 grid grid-cols-2 gap-1" dir="ltr">
+              {recoveryCodes.map((c) => <li key={c}><code>{c}</code></li>)}
+            </ul>
+          </div>
+        )}
+      </section>
 
       <section className={card + " space-y-3"}>
         <h2 className="font-bold">{t("api_keys")}</h2>

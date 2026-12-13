@@ -13,7 +13,7 @@ import logging
 import os
 import re
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 
 from app.ai.embeddings import (EmbeddingProvider, cosine_similarity,
                                decode_vector, encode_vector)
@@ -103,12 +103,11 @@ async def document_count(session, user_id: int) -> int:
         Document.user_id == user_id)) or 0
 
 
-async def ingest_document(session, settings: Settings,
-                          embeddings: EmbeddingProvider, *, user_id: int,
-                          filename: str, content_type: str | None,
-                          data: bytes) -> Document:
-    """Extract, chunk, embed and store one document. Caller checks quotas
-    and that embeddings are configured (honest 503 otherwise)."""
+async def create_document_chunks(session, settings: Settings, *, user_id: int,
+                                 filename: str, content_type: str | None,
+                                 data: bytes) -> Document:
+    """Extract + chunk + store (status=processing, embeddings pending).
+    Stage 5: embedding can then run inline or in a Celery worker."""
     safe_name = sanitize_filename(filename)
     text = extract_text(safe_name, data)
     if not text:
@@ -116,29 +115,86 @@ async def ingest_document(session, settings: Settings,
     chunks = chunk_document(text, settings.chunk_size, settings.chunk_overlap)
     if not chunks:
         raise ValueError("no readable text found in the document")
-    vectors = await embeddings.embed(chunks)
     doc = Document(user_id=user_id, filename=safe_name,
                    content_type=(content_type or "")[:128] or None,
-                   size_bytes=len(data), status="ready",
+                   size_bytes=len(data), status="processing",
                    chunk_count=len(chunks))
     session.add(doc)
     await session.commit()
     await session.refresh(doc)
-    total_tokens = 0
-    for index, (chunk, vector) in enumerate(zip(chunks, vectors)):
-        tokens = estimate_tokens(chunk)
-        total_tokens += tokens
+    for index, chunk in enumerate(chunks):
         session.add(DocumentChunk(
             document_id=doc.id, user_id=user_id, chunk_index=index,
-            text=chunk, embedding=encode_vector(vector),
-            token_estimate=tokens))
-    session.add(UsageRecord(
-        user_id=user_id, provider=embeddings.name, model=embeddings.model,
-        kind="embedding", input_tokens=total_tokens, output_tokens=0,
-        cost_usd=embeddings.estimate_cost(total_tokens)))
+            text=chunk, embedding=None,
+            token_estimate=estimate_tokens(chunk)))
     await session.commit()
     await session.refresh(doc)
     return doc
+
+
+async def embed_document_chunks(session, settings: Settings,
+                                embeddings: EmbeddingProvider,
+                                document_id: int) -> Document | None:
+    """Embed all pending chunks of a document; mark ready/failed."""
+    doc = await session.get(Document, document_id)
+    if doc is None:
+        return None
+    rows = (await session.scalars(select(DocumentChunk).where(
+        DocumentChunk.document_id == doc.id,
+        DocumentChunk.embedding.is_(None))
+        .order_by(DocumentChunk.chunk_index))).all()
+    if rows:
+        try:
+            vectors = await embeddings.embed([r.text for r in rows])
+        except Exception:
+            doc.status = "failed"
+            await session.commit()
+            raise
+        total_tokens = 0
+        for row, vector in zip(rows, vectors):
+            row.embedding = encode_vector(vector)
+            total_tokens += row.token_estimate
+        session.add(UsageRecord(
+            user_id=doc.user_id, provider=embeddings.name,
+            model=embeddings.model, kind="embedding",
+            input_tokens=total_tokens, output_tokens=0,
+            cost_usd=embeddings.estimate_cost(total_tokens)))
+    if settings.pgvector_enabled and rows:
+        await _sync_pgvector(session, rows)
+    doc.status = "ready"
+    await session.commit()
+    await session.refresh(doc)
+    return doc
+
+
+async def _sync_pgvector(session, rows) -> None:
+    """Best-effort copy JSON vectors into the pgvector column.
+
+    Only on PostgreSQL with the Stage 5 migration applied
+    (PGVECTOR_ENABLED=true at migration time). Failures are logged and
+    JSON cosine search remains available — never silently claimed.
+    """
+    try:
+        if session.bind is None or session.bind.dialect.name != "postgresql":
+            return
+        for row in rows:
+            await session.execute(
+                text("UPDATE document_chunks SET embedding_vec = "
+                     "CAST(:vec AS vector) WHERE id = :id"),
+                {"vec": row.embedding, "id": row.id})
+    except Exception as exc:
+        logger.warning("pgvector sync skipped: %s", exc)
+
+
+async def ingest_document(session, settings: Settings,
+                          embeddings: EmbeddingProvider, *, user_id: int,
+                          filename: str, content_type: str | None,
+                          data: bytes) -> Document:
+    """Extract, chunk, embed and store one document (synchronous path)."""
+    doc = await create_document_chunks(
+        session, settings, user_id=user_id, filename=filename,
+        content_type=content_type, data=data)
+    return await embed_document_chunks(session, settings, embeddings, doc.id)
 
 
 async def semantic_search(session, embeddings: EmbeddingProvider, *,
@@ -146,6 +202,29 @@ async def semantic_search(session, embeddings: EmbeddingProvider, *,
                           top_k: int = 5) -> list[dict]:
     """Rank the user's chunks by cosine similarity to the query."""
     query_vector = await embeddings.embed_one(query)
+    settings = embeddings.settings
+    if settings.pgvector_enabled:
+        try:
+            if session.bind is not None \
+                    and session.bind.dialect.name == "postgresql":
+                result = await session.execute(text(
+                    "SELECT c.document_id, d.filename, c.chunk_index, "
+                    "c.text, 1 - (c.embedding_vec <=> CAST(:vec AS vector)) "
+                    "AS score FROM document_chunks c "
+                    "JOIN documents d ON d.id = c.document_id "
+                    "WHERE c.user_id = :uid AND c.embedding_vec IS NOT NULL "
+                    "ORDER BY c.embedding_vec <=> CAST(:vec AS vector) "
+                    "LIMIT :k"),
+                    {"vec": encode_vector(query_vector), "uid": user_id,
+                     "k": max(1, top_k)})
+                return [{"document_id": r[0], "filename": r[1],
+                         "chunk_index": r[2], "text": r[3],
+                         "score": round(float(r[4]), 6)}
+                        for r in result.all()]
+        except Exception as exc:
+            logger.warning("pgvector search failed (%s); JSON cosine "
+                           "fallback", exc)
+            await session.rollback()
     rows = (await session.execute(
         select(DocumentChunk, Document.filename)
         .join(Document, Document.id == DocumentChunk.document_id)

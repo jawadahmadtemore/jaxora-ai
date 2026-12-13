@@ -1,6 +1,6 @@
 # JAXORA AI
 
-Advanced modular autonomous AI agent — V2.0.0a4 (Stage 4: integrations + billing).
+Advanced modular autonomous AI agent — **V2.0.0** (final V2 release).
 
 A personal AI assistant controlled through Telegram (Pashto / Dari / English),
 V2 Stage 1 added the web platform backend (auth, AI core, chat API);
@@ -8,8 +8,11 @@ Stage 2 added RAG document knowledge + semantic memory and a multi-agent
 system; Stage 3 added the Next.js web frontend in `frontend/`; Stage 4
 adds real integrations (Google OAuth Gmail/Calendar, WhatsApp Business),
 Stripe billing, developer webhooks and API key scopes — each reporting
-`not_configured` honestly until the owner's credentials are set. See
-[docs/INTEGRATIONS_BILLING.md](docs/INTEGRATIONS_BILLING.md).
+`not_configured` honestly until the owner's credentials are set. Stage 5
+(2.0.0) adds httpOnly-cookie auth, email verification/password reset,
+Google login, TOTP MFA, optional Redis/Celery/pgvector/Sentry,
+observability (/health/deep, /metrics, JSON logs) and the production
+Docker stack. See [docs/RELEASE_2.0.0.md](docs/RELEASE_2.0.0.md).
 
 ## Features (Telegram, V1 — preserved)
 
@@ -67,6 +70,7 @@ python main.py --api-only  # FastAPI only (GET /health, /status)
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest -q
+cd frontend && npm ci && npm test && npm run build
 ```
 
 ## GitHub
@@ -99,10 +103,12 @@ ephemeral — use Neon PostgreSQL for permanent memory/tasks. For a VPS
 - [docs/RAG_AGENTS.md](docs/RAG_AGENTS.md) — RAG + multi-agent (Stage 2)
 - [docs/FRONTEND.md](docs/FRONTEND.md) — Next.js frontend (Stage 3)
 - [docs/INTEGRATIONS_BILLING.md](docs/INTEGRATIONS_BILLING.md) — Google/WhatsApp/Stripe/webhooks setup (Stage 4)
+- [docs/RELEASE_2.0.0.md](docs/RELEASE_2.0.0.md) — 2.0.0 inventory, credential gates, limitations
+- [docs/DEPLOY_RENDER.md](docs/DEPLOY_RENDER.md) / [docs/DEPLOY_HOSTINGER.md](docs/DEPLOY_HOSTINGER.md) — deployment checklists
 - [CHANGELOG.md](CHANGELOG.md)
 
 
-## V2 status (2.0.0a4)
+## V2 status (2.0.0)
 
 | Area | Status |
 |---|---|
@@ -116,7 +122,9 @@ ephemeral — use Neon PostgreSQL for permanent memory/tasks. For a VPS
 | Phase 8 Admin dashboard UI | ✅ basics (Stage 3) |
 | Phase 9 integrations (Gmail/Calendar/WhatsApp) | ✅ done (Stage 4, credential-gated) |
 | Phase 10 billing / developer ecosystem | ✅ done (Stage 4, Stripe credential-gated) |
-| Phase 11-12 optimization + production deploy | ⏳ later stage |
+| Phase 11 testing/optimization (Redis/Celery/monitoring/pgvector/E2E) | ✅ done (Stage 5, optional infra) |
+| Phase 12 production deployment (Hostinger stack, TLS, backups, CI) | ✅ done (Stage 5) |
+| Auth hardening (cookie refresh, email verify/reset, Google login, MFA) | ✅ done (Stage 5, credential-gated) |
 
 Web API: `/api/v1` (see `docs/API_V2.md`, `docs/RAG_AGENTS.md`,
 `docs/SECURITY_V2.md`,

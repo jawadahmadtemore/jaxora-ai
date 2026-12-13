@@ -22,6 +22,11 @@ _ENSURE_COLUMNS = (
     ("audit_logs", "web_user_id", "INTEGER"),
     ("web_memories", "embedding", "TEXT"),
     ("api_keys", "scopes", "VARCHAR(200) DEFAULT ''"),
+    ("web_users", "email_verified", "BOOLEAN DEFAULT 0"),
+    ("web_users", "google_sub", "VARCHAR(64)"),
+    ("web_users", "mfa_enabled", "BOOLEAN DEFAULT 0"),
+    ("web_users", "mfa_secret_enc", "TEXT"),
+    ("web_users", "mfa_recovery_hashes", "TEXT DEFAULT ''"),
 )
 
 
@@ -34,6 +39,9 @@ def _ensure_columns(sync_conn) -> None:
             continue
         existing = {c["name"] for c in inspector.get_columns(table)}
         if column not in existing:
+            if sync_conn.dialect.name == "postgresql":
+                ddl_type = ddl_type.replace("BOOLEAN DEFAULT 0",
+                                            "BOOLEAN DEFAULT FALSE")
             sync_conn.execute(
                 text(f'ALTER TABLE "{table}" ADD COLUMN "{column}" {ddl_type}'))
 

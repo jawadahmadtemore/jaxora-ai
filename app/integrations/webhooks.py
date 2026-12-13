@@ -36,17 +36,20 @@ def sign_payload(secret_hash: str, body: bytes) -> str:
 
 
 async def deliver(session, settings, webhook: UserWebhook, event: str,
-                  payload: dict, client=None) -> WebhookDelivery:
+                  payload: dict, client=None,
+                  delivery: WebhookDelivery | None = None) -> WebhookDelivery:
     body = json.dumps({"event": event, "data": payload},
                       ensure_ascii=False).encode()
     headers = {"Content-Type": "application/json",
                "X-Jaxora-Event": event,
                "X-Jaxora-Signature": f"sha256={sign_payload(webhook.secret_hash, body)}"}
     attempts_allowed = max(1, min(int(settings.webhook_max_attempts or 3), 5))
-    delivery = WebhookDelivery(webhook_id=webhook.id, user_id=webhook.user_id,
-                               event=event, status="failed")
-    session.add(delivery)
-    await session.commit()
+    if delivery is None:
+        delivery = WebhookDelivery(webhook_id=webhook.id,
+                                   user_id=webhook.user_id,
+                                   event=event, status="failed")
+        session.add(delivery)
+        await session.commit()
     last_error = None
     for attempt in range(1, attempts_allowed + 1):
         delivery.attempts = attempt
@@ -85,10 +88,18 @@ async def fire_event(session, settings, user_id: int, event: str,
         count = 0
         for hook in rows:
             events = [e.strip() for e in (hook.events or "").split(",") if e.strip()]
-            if event in events:
+            if event not in events:
+                continue
+            if settings.celery_broker_url and client is None:
+                # Stage 5: queue for the Celery worker; inline fallback
+                # inside dispatch if the broker is unreachable.
+                from app.tasks.jobs import dispatch_webhook_delivery
+                await dispatch_webhook_delivery(
+                    session, settings, hook, event, payload)
+            else:
                 await deliver(session, settings, hook, event, payload,
                               client=client)
-                count += 1
+            count += 1
         return count
     except Exception as exc:
         logger.warning("fire_event %s failed: %s", event, exc)

@@ -91,3 +91,17 @@ at build time: `docker build --build-arg NEXT_PUBLIC_API_URL=https://api.example
 Gate for this stage: `npm run build` (includes TypeScript typecheck)
 plus backend `pytest`. No frontend unit-test suite yet — adding one
 (Vitest/Playwright) is Phase 11 work. Live Render deploy is untested.
+
+
+## Stage 5 (2.0.0)
+
+- Session: access token in memory only; refresh via httpOnly cookie
+  (`credentials: "include"` on every API call). No refresh token in
+  localStorage anymore.
+- New pages: `/verify-email`, `/forgot-password`, `/reset-password`;
+  Google login button on `/login` (shown only when the backend reports
+  it configured via `/auth/providers`); MFA code field appears when the
+  API signals `mfa_required`; Settings gains email-verification status
+  + resend and the MFA setup/enable/disable section with recovery codes.
+- Unit tests: `npm test` (Vitest) covers i18n fallback and the API
+  client's refresh-cookie retry logic. CI also runs `npm run build`.

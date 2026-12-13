@@ -74,9 +74,16 @@ def build_stage2_router(settings, ai, current_user, enforce_quota, audit,
                 429, f"Document quota reached for plan '{user.plan}' "
                      f"({doc_quota} documents). Delete a document or upgrade.")
         try:
-            doc = await rag.ingest_document(
-                session, settings, embeddings, user_id=user.id,
+            # Stage 5: chunk now; embed inline, or in the Celery worker
+            # when CELERY_BROKER_URL is configured (status=processing
+            # until the worker finishes). Same code path either way.
+            from app.tasks.jobs import dispatch_document_embedding
+            doc = await rag.create_document_chunks(
+                session, settings, user_id=user.id,
                 filename=filename, content_type=file.content_type, data=data)
+            await dispatch_document_embedding(session, settings, embeddings,
+                                              doc.id)
+            await session.refresh(doc)
         except EmbeddingsNotConfigured as exc:
             raise HTTPException(503, str(exc))
         except ValueError as exc:

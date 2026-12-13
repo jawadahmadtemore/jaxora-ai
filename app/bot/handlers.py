@@ -45,7 +45,7 @@ class Context:
         self.settings = settings
         self.session_factory = session_factory
         self.ai = ai
-        self.limiter = RateLimiter(settings.rate_limit_per_minute)
+        self.limiter = RateLimiter(settings.rate_limit_per_minute, settings)
 
 
 async def _gate(message: Message, ctx: Context):
@@ -75,7 +75,7 @@ async def _reply(message: Message, text: str):
 
 async def _ai_turn(message: Message, ctx: Context, user, lang: str, text: str,
                    kind: str = "chat", image_data_url: str | None = None):
-    if not ctx.limiter.allow(user.telegram_id):
+    if not await ctx.limiter.allow_async(user.telegram_id):
         await message.answer(t(lang, "rate_limited"))
         return
     if len(text) > ctx.settings.max_input_chars:
