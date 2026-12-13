@@ -38,6 +38,56 @@ def confirm_keyboard(lang: str, action: str) -> InlineKeyboardMarkup:
     ]])
 
 
+def _button(lang: str, key: str, callback_data: str) -> InlineKeyboardButton:
+    return InlineKeyboardButton(text=t(lang, key), callback_data=callback_data)
+
+
+def main_menu_keyboard(lang: str, is_admin: bool = False) -> InlineKeyboardMarkup:
+    rows = [
+        [_button(lang, "btn_chat", "menu:chat"),
+         _button(lang, "btn_agents", "menu:agents")],
+        [_button(lang, "btn_memory", "menu:memory"),
+         _button(lang, "btn_tasks", "menu:tasks")],
+        [_button(lang, "btn_search", "menu:search"),
+         _button(lang, "btn_status", "menu:status")],
+        [_button(lang, "btn_settings", "menu:settings"),
+         _button(lang, "btn_help", "menu:help")],
+    ]
+    if is_admin:
+        rows.append([_button(lang, "btn_admin", "menu:admin")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def home_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        _button(lang, "btn_home", "menu:home"),
+    ]])
+
+
+def settings_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        language_keyboard().inline_keyboard[0],
+        [_button(lang, "btn_home", "menu:home")],
+    ])
+
+
+def admin_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [_button(lang, "admin_stats", "admin:stats"),
+         _button(lang, "admin_users", "admin:users")],
+        [_button(lang, "admin_plugins", "admin:plugins"),
+         _button(lang, "admin_system", "admin:system")],
+        [_button(lang, "btn_home", "menu:home")],
+    ])
+
+
+def admin_back_keyboard(lang: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        _button(lang, "btn_back", "menu:admin"),
+        _button(lang, "btn_home", "menu:home"),
+    ]])
+
+
 class Context:
     """Shared dependencies injected into handlers via dispatcher workflow data."""
 
@@ -48,24 +98,129 @@ class Context:
         self.limiter = RateLimiter(settings.rate_limit_per_minute, settings)
 
 
-async def _gate(message: Message, ctx: Context):
+async def _gate_user(tg, ctx: Context, reply_to: Message):
     """Return (user, lang) or None after replying with the reason."""
-    tg = message.from_user
     state = authorization_state(ctx.settings, tg.id)
     lang = ctx.settings.default_language
     if state == "setup_needed":
-        await message.answer(t(lang, "setup_needed", id=tg.id))
+        await reply_to.answer(t(lang, "setup_needed", id=tg.id))
         return None
     if state == "denied":
-        await message.answer(t(lang, "not_authorized", id=tg.id))
+        await reply_to.answer(t(lang, "not_authorized", id=tg.id))
         return None
     async with ctx.session_factory() as session:
         user = await svc.get_or_create_user(session, tg.id, tg.username,
                                             tg.first_name, ctx.settings)
     if not user.is_active:
-        await message.answer(t(user.language, "suspended"))
+        await reply_to.answer(t(user.language, "suspended"))
         return None
     return user, user.language
+
+
+async def _gate(message: Message, ctx: Context):
+    return await _gate_user(message.from_user, ctx, message)
+
+
+def _is_admin(ctx: Context, user) -> bool:
+    return ctx.settings.is_admin(user.telegram_id)
+
+
+def _status_text(ctx: Context, lang: str) -> str:
+    plugins = {p["name"]: p["status"] for p in plugin_statuses(ctx.settings)}
+    return t(
+        lang, "status", version=__version__, provider=ctx.settings.ai_provider,
+        model=ctx.settings.effective_model,
+        ai=t(lang, "yes" if ctx.ai.configured else "no"),
+        search=plugins.get("web_search", "not_configured"),
+        db=ctx.settings.database_url.split("://")[0])
+
+
+def _agents_text(lang: str) -> str:
+    lines = [t(lang, "agents_title")]
+    for agent in AGENTS.values():
+        name = {"ps": agent.name_ps, "fa": agent.name_fa}.get(lang, agent.name_en)
+        desc = {"ps": agent.description_ps,
+                "fa": agent.description_fa}.get(lang, agent.description_en)
+        lines.append(f"• {name} ({agent.key}) — {desc}")
+    return "\n".join(lines)
+
+
+async def _memory_text(ctx: Context, user, lang: str) -> str:
+    async with ctx.session_factory() as session:
+        mems = await memory_service.list_memories(session, user.id)
+    if not mems:
+        return t(lang, "memory_empty")
+    items = "\n".join(f"#{m.id} {m.content}" for m in mems)
+    return t(lang, "memory_list", items=items)
+
+
+async def _tasks_text(ctx: Context, user, lang: str) -> str:
+    async with ctx.session_factory() as session:
+        tasks = await svc.list_tasks(session, user.id)
+    if not tasks:
+        return t(lang, "tasks_empty")
+    items = "\n".join(
+        f"{'✅' if x.is_done else '⬜'} #{x.id} {x.title}" for x in tasks)
+    return t(lang, "tasks_list", items=items)
+
+
+async def _admin_stats_text(ctx: Context, lang: str) -> str:
+    async with ctx.session_factory() as session:
+        stats = await svc.admin_stats(session)
+    labels = {
+        "en": {"users": "Users", "messages": "Messages", "memories": "Memories",
+               "tasks": "Tasks", "usage_events": "Usage events"},
+        "ps": {"users": "کاروونکي", "messages": "پیغامونه", "memories": "حافظې",
+               "tasks": "دندې", "usage_events": "د کارونې پېښې"},
+        "fa": {"users": "کاربران", "messages": "پیام‌ها", "memories": "حافظه‌ها",
+               "tasks": "کارها", "usage_events": "رویدادهای استفاده"},
+    }.get(lang, {})
+    lines = [t(lang, "admin_stats")]
+    lines.extend(f"• {labels.get(k, k)}: {v}" for k, v in stats.items())
+    return "\n".join(lines)
+
+
+def _admin_plugins_text(ctx: Context, lang: str) -> str:
+    lines = [t(lang, "admin_plugins")]
+    lines.extend(f"• {p['name']}: {p['status']}"
+                 for p in plugin_statuses(ctx.settings))
+    return "\n".join(lines)
+
+
+async def _admin_users_view(ctx: Context, lang: str,
+                            current_admin_id: int | None = None):
+    async with ctx.session_factory() as session:
+        users = await svc.list_users(session)
+    if not users:
+        return t(lang, "admin_no_users"), admin_back_keyboard(lang)
+    lines = [t(lang, "admin_users")]
+    rows = []
+    for u in users[:20]:
+        state = "active" if u.is_active else "suspended"
+        lines.append(f"• {u.telegram_id} @{u.username or '-'} — {u.role} — {state}")
+        if u.telegram_id == current_admin_id:
+            continue
+        key = "btn_suspend" if u.is_active else "btn_activate"
+        action = "0" if u.is_active else "1"
+        rows.append([InlineKeyboardButton(
+            text=t(lang, key, id=u.telegram_id),
+            callback_data=f"admin:toggle:{u.telegram_id}:{action}")])
+    rows.append(admin_back_keyboard(lang).inline_keyboard[0])
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def _show(callback: CallbackQuery, text: str, keyboard=None):
+    """Edit the menu message in place; fall back to new message(s)."""
+    if len(text) <= 4000:
+        try:
+            await callback.message.edit_text(text, reply_markup=keyboard)
+            return
+        except Exception:
+            pass
+    chunks = chunk_text(text)
+    for index, chunk in enumerate(chunks):
+        await callback.message.answer(
+            chunk, reply_markup=keyboard if index == len(chunks) - 1 else None)
 
 
 async def _reply(message: Message, text: str):
@@ -98,7 +253,7 @@ async def _ai_turn(message: Message, ctx: Context, user, lang: str, text: str,
             return
         await svc.add_message(session, user.id, "user", text)
         await svc.add_message(session, user.id, "assistant", result["text"])
-        await svc.log_usage(session, user.id, kind, ctx.settings.openai_model,
+        await svc.log_usage(session, user.id, kind, ctx.settings.effective_model,
                             result.get("input_tokens"), result.get("output_tokens"))
     await _reply(message, result["text"])
 
@@ -112,40 +267,42 @@ def build_router() -> Router:
         if not gated:
             return
         user, lang = gated
-        await message.answer(t(lang, "welcome"), reply_markup=language_keyboard())
+        await message.answer(
+            t(lang, "welcome") + "\n\n" + t(lang, "menu_title"),
+            reply_markup=main_menu_keyboard(lang, _is_admin(ctx, user)))
+
+    @router.message(Command("menu"))
+    async def menu_cmd(message: Message, ctx: Context):
+        gated = await _gate(message, ctx)
+        if gated:
+            user, lang = gated
+            await message.answer(
+                t(lang, "menu_title"),
+                reply_markup=main_menu_keyboard(lang, _is_admin(ctx, user)))
 
     @router.message(Command("help"))
     async def help_cmd(message: Message, ctx: Context):
         gated = await _gate(message, ctx)
         if gated:
-            await message.answer(t(gated[1], "help"))
+            user, lang = gated
+            await message.answer(
+                t(lang, "help"),
+                reply_markup=main_menu_keyboard(lang, _is_admin(ctx, user)))
 
     @router.message(Command("agents"))
     async def agents_cmd(message: Message, ctx: Context):
         gated = await _gate(message, ctx)
-        if not gated:
-            return
-        _, lang = gated
-        lines = [t(lang, "agents_title")]
-        for agent in AGENTS.values():
-            name = {"ps": agent.name_ps, "fa": agent.name_fa}.get(lang, agent.name_en)
-            desc = {"ps": agent.description_ps,
-                    "fa": agent.description_fa}.get(lang, agent.description_en)
-            lines.append(f"• {name} ({agent.key}) — {desc}")
-        await _reply(message, "\n".join(lines))
+        if gated:
+            _, lang = gated
+            await message.answer(_agents_text(lang), reply_markup=home_keyboard(lang))
 
     @router.message(Command("status"))
     async def status_cmd(message: Message, ctx: Context):
         gated = await _gate(message, ctx)
-        if not gated:
-            return
-        _, lang = gated
-        plugins = {p["name"]: p["status"] for p in plugin_statuses(ctx.settings)}
-        await message.answer(t(
-            lang, "status", version=__version__, model=ctx.settings.openai_model,
-            ai=t(lang, "yes" if ctx.ai.configured else "no"),
-            search=plugins.get("web_search", "not_configured"),
-            db=ctx.settings.database_url.split("://")[0]))
+        if gated:
+            _, lang = gated
+            await message.answer(_status_text(ctx, lang),
+                                 reply_markup=home_keyboard(lang))
 
     @router.message(Command("settings"))
     async def settings_cmd(message: Message, ctx: Context):
@@ -155,7 +312,7 @@ def build_router() -> Router:
             await message.answer(
                 t(lang, "settings", language=LANGUAGES.get(lang, lang))
                 + "\n\n" + t(lang, "choose_language"),
-                reply_markup=language_keyboard())
+                reply_markup=settings_keyboard(lang))
 
     @router.callback_query(F.data.startswith("lang:"))
     async def set_language(callback: CallbackQuery, ctx: Context):
@@ -163,13 +320,108 @@ def build_router() -> Router:
         if lang not in LANGUAGES:
             await callback.answer()
             return
+        gated = await _gate_user(callback.from_user, ctx, callback.message)
+        if not gated:
+            await callback.answer()
+            return
+        user, _ = gated
         async with ctx.session_factory() as session:
-            user = await svc.get_or_create_user(
+            db_user = await svc.get_or_create_user(
                 session, callback.from_user.id, callback.from_user.username,
                 callback.from_user.first_name, ctx.settings)
-            user.language = lang
+            db_user.language = lang
             await session.commit()
-        await callback.message.answer(t(lang, "language_set"))
+        await _show(
+            callback,
+            t(lang, "language_set") + "\n\n" + t(lang, "menu_title"),
+            main_menu_keyboard(lang, _is_admin(ctx, user)))
+        await callback.answer()
+
+    @router.callback_query(F.data.startswith("menu:"))
+    async def menu_callback(callback: CallbackQuery, ctx: Context):
+        gated = await _gate_user(callback.from_user, ctx, callback.message)
+        if not gated:
+            await callback.answer()
+            return
+        user, lang = gated
+        action = callback.data.split(":", 1)[1]
+        if action == "home":
+            await _show(callback, t(lang, "menu_title"),
+                        main_menu_keyboard(lang, _is_admin(ctx, user)))
+        elif action == "chat":
+            await _show(callback, t(lang, "chat_prompt"), home_keyboard(lang))
+        elif action == "agents":
+            await _show(callback, _agents_text(lang), home_keyboard(lang))
+        elif action == "memory":
+            await _show(callback, await _memory_text(ctx, user, lang),
+                        home_keyboard(lang))
+        elif action == "tasks":
+            await _show(callback, await _tasks_text(ctx, user, lang),
+                        home_keyboard(lang))
+        elif action == "search":
+            text = (t(lang, "search_prompt") if ctx.settings.tavily_api_key
+                    else t(lang, "search_not_configured"))
+            await _show(callback, text, home_keyboard(lang))
+        elif action == "status":
+            await _show(callback, _status_text(ctx, lang), home_keyboard(lang))
+        elif action == "settings":
+            await _show(
+                callback,
+                t(lang, "settings", language=LANGUAGES.get(lang, lang))
+                + "\n\n" + t(lang, "choose_language"),
+                settings_keyboard(lang))
+        elif action == "help":
+            await _show(callback, t(lang, "help"),
+                        main_menu_keyboard(lang, _is_admin(ctx, user)))
+        elif action == "admin":
+            if not _is_admin(ctx, user):
+                await callback.answer(t(lang, "admin_only"), show_alert=True)
+                return
+            await _show(callback, t(lang, "admin_title"), admin_keyboard(lang))
+        await callback.answer()
+
+    @router.callback_query(F.data.startswith("admin:"))
+    async def admin_callback(callback: CallbackQuery, ctx: Context):
+        gated = await _gate_user(callback.from_user, ctx, callback.message)
+        if not gated:
+            await callback.answer()
+            return
+        user, lang = gated
+        if not _is_admin(ctx, user):
+            await callback.answer(t(lang, "admin_only"), show_alert=True)
+            return
+        action = callback.data.split(":", 1)[1]
+        if action == "stats":
+            await _show(callback, await _admin_stats_text(ctx, lang),
+                        admin_back_keyboard(lang))
+        elif action == "users":
+            text, keyboard = await _admin_users_view(ctx, lang, user.telegram_id)
+            await _show(callback, text, keyboard)
+        elif action == "plugins":
+            await _show(callback, _admin_plugins_text(ctx, lang),
+                        admin_back_keyboard(lang))
+        elif action == "system":
+            await _show(callback, _status_text(ctx, lang),
+                        admin_back_keyboard(lang))
+        elif action.startswith("toggle:"):
+            _, raw_id, raw_active = action.split(":", 2)
+            target_id = int(raw_id)
+            if target_id == user.telegram_id and raw_active == "0":
+                await callback.answer(
+                    t(lang, "admin_cannot_suspend_self"), show_alert=True)
+                return
+            async with ctx.session_factory() as session:
+                ok = await svc.set_user_active(
+                    session, target_id, raw_active == "1")
+                await svc.audit(
+                    session, user.telegram_id,
+                    "admin_activate" if raw_active == "1" else "admin_suspend",
+                    str(target_id))
+            text, keyboard = await _admin_users_view(ctx, lang, user.telegram_id)
+            await _show(callback, text, keyboard)
+            await callback.answer(
+                t(lang, "admin_user_updated") if ok else "⚠️ user not found")
+            return
         await callback.answer()
 
     @router.message(Command("ask"))
@@ -235,12 +487,8 @@ def build_router() -> Router:
                 items = "\n".join(f"#{m.id} {m.content}" for m in mems) or "—"
                 await _reply(message, t(lang, "memory_list", items=items))
             else:
-                mems = await memory_service.list_memories(session, user.id)
-                if not mems:
-                    await message.answer(t(lang, "memory_empty"))
-                else:
-                    items = "\n".join(f"#{m.id} {m.content}" for m in mems)
-                    await _reply(message, t(lang, "memory_list", items=items))
+                await message.answer(await _memory_text(ctx, user, lang),
+                                     reply_markup=home_keyboard(lang))
 
     @router.message(Command("tasks"))
     async def tasks_cmd(message: Message, ctx: Context):
@@ -264,13 +512,8 @@ def build_router() -> Router:
                 await message.answer(t(lang, "task_deleted", id=arg) if ok
                                      else t(lang, "task_not_found"))
             else:
-                tasks = await svc.list_tasks(session, user.id)
-                if not tasks:
-                    await message.answer(t(lang, "tasks_empty"))
-                else:
-                    items = "\n".join(
-                        f"{'✅' if x.is_done else '⬜'} #{x.id} {x.title}" for x in tasks)
-                    await _reply(message, t(lang, "tasks_list", items=items))
+                await message.answer(await _tasks_text(ctx, user, lang),
+                                     reply_markup=home_keyboard(lang))
 
     @router.message(Command("reset"))
     async def reset_cmd(message: Message, ctx: Context):
@@ -281,24 +524,28 @@ def build_router() -> Router:
 
     @router.callback_query(F.data.startswith("confirm:"))
     async def confirm(callback: CallbackQuery, ctx: Context):
+        gated = await _gate_user(callback.from_user, ctx, callback.message)
+        if not gated:
+            await callback.answer()
+            return
+        user, lang = gated
         action = callback.data.split(":", 1)[1]
         async with ctx.session_factory() as session:
-            user = await svc.get_or_create_user(
-                session, callback.from_user.id, callback.from_user.username,
-                callback.from_user.first_name, ctx.settings)
-            lang = user.language
             if action == "cancel":
-                await callback.message.answer(t(lang, "cancelled"))
+                await _show(callback, t(lang, "cancelled"), home_keyboard(lang))
             elif action == "reset":
                 await svc.clear_history(session, user.id)
                 await svc.audit(session, user.telegram_id, "reset")
-                await callback.message.answer(t(lang, "reset_done"))
+                await _show(callback, t(lang, "reset_done"), home_keyboard(lang))
             elif action.startswith("memdel:"):
                 mid = int(action.split(":", 1)[1])
                 ok = await memory_service.delete_memory(session, user.id, mid)
                 await svc.audit(session, user.telegram_id, "memory_delete", str(mid))
-                await callback.message.answer(
-                    t(lang, "memory_deleted", id=mid) if ok else t(lang, "memory_not_found"))
+                await _show(
+                    callback,
+                    t(lang, "memory_deleted", id=mid) if ok
+                    else t(lang, "memory_not_found"),
+                    home_keyboard(lang))
         await callback.answer()
 
     @router.message(Command("admin"))
@@ -307,29 +554,37 @@ def build_router() -> Router:
         if not gated:
             return
         user, lang = gated
-        if not ctx.settings.is_admin(user.telegram_id):
+        if not _is_admin(ctx, user):
             await message.answer(t(lang, "admin_only"))
             return
         parts = (message.text or "").split()
-        async with ctx.session_factory() as session:
-            if len(parts) >= 3 and parts[1] in ("suspend", "activate") and parts[2].lstrip("-").isdigit():
-                ok = await svc.set_user_active(session, int(parts[2]), parts[1] == "activate")
-                await svc.audit(session, user.telegram_id, f"admin_{parts[1]}", parts[2])
-                await message.answer("✅" if ok else "⚠️ user not found")
-            elif len(parts) >= 2 and parts[1] == "users":
-                users = await svc.list_users(session)
-                await _reply(message, "\n".join(
-                    f"{u.telegram_id} @{u.username or '-'} {u.role} "
-                    f"{'active' if u.is_active else 'suspended'}" for u in users) or "—")
-            elif len(parts) >= 2 and parts[1] == "plugins":
-                await _reply(message, "\n".join(
-                    f"{p['name']}: {p['status']}" for p in plugin_statuses(ctx.settings)))
-            else:
-                stats = await svc.admin_stats(session)
-                await message.answer(
-                    "🛠 Admin\n" + "\n".join(f"{k}: {v}" for k, v in stats.items())
-                    + "\n\n/admin users\n/admin suspend <telegram_id>"
-                      "\n/admin activate <telegram_id>\n/admin plugins")
+        if len(parts) >= 3 and parts[1] in ("suspend", "activate") \
+                and parts[2].lstrip("-").isdigit():
+            target_id = int(parts[2])
+            if target_id == user.telegram_id and parts[1] == "suspend":
+                await message.answer(t(lang, "admin_cannot_suspend_self"),
+                                     reply_markup=admin_keyboard(lang))
+                return
+            async with ctx.session_factory() as session:
+                ok = await svc.set_user_active(
+                    session, target_id, parts[1] == "activate")
+                await svc.audit(session, user.telegram_id,
+                                f"admin_{parts[1]}", parts[2])
+            await message.answer(
+                t(lang, "admin_user_updated") if ok else "⚠️ user not found",
+                reply_markup=admin_keyboard(lang))
+        elif len(parts) >= 2 and parts[1] == "users":
+            text, keyboard = await _admin_users_view(ctx, lang, user.telegram_id)
+            await message.answer(text, reply_markup=keyboard)
+        elif len(parts) >= 2 and parts[1] == "plugins":
+            await message.answer(_admin_plugins_text(ctx, lang),
+                                 reply_markup=admin_back_keyboard(lang))
+        elif len(parts) >= 2 and parts[1] == "stats":
+            await message.answer(await _admin_stats_text(ctx, lang),
+                                 reply_markup=admin_back_keyboard(lang))
+        else:
+            await message.answer(t(lang, "admin_title"),
+                                 reply_markup=admin_keyboard(lang))
 
     @router.message(F.voice)
     async def voice_msg(message: Message, ctx: Context, bot: Bot):
@@ -340,8 +595,8 @@ def build_router() -> Router:
         if (message.voice.file_size or 0) > ctx.settings.max_voice_bytes:
             await message.answer(t(lang, "voice_too_big"))
             return
-        if not ctx.ai.configured:
-            await message.answer(t(lang, "ai_not_configured"))
+        if not ctx.ai.transcription_configured:
+            await message.answer(t(lang, "voice_not_configured"))
             return
         try:
             file = await bot.get_file(message.voice.file_id)

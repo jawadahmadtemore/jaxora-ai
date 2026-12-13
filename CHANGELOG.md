@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.0.3 — Telegram menu and admin panel
+
+- `/start`, `/menu` and `/help` now show a Pashto/Dari/English inline
+  main menu: AI chat, agents, memory, tasks, search, status, settings
+  and help. Menu screens edit in place and include a Main Menu button.
+- Admins also see an **Admin Panel** button. `/admin` opens the same
+  panel with statistics, users, plugins and system status; user
+  suspend/activate actions are buttons, audited, and an admin cannot
+  suspend themselves. Non-admins never see the admin button and direct
+  admin callbacks remain authorization-checked.
+- `/status` now shows the selected AI provider as well as the model.
+- Added Telegram UI tests for menu/admin visibility and language parity.
+
+## 2.0.2 — Free AI providers (Gemini / Groq / OpenRouter)
+
+- `AI_PROVIDER=openai|gemini|groq|openrouter`: OpenAI keeps the
+  Responses API; free providers use OpenAI-compatible Chat Completions
+  through a normalized provider layer (Telegram, web chat + SSE,
+  agents, WhatsApp auto-reply all share it, tool calling included).
+- Provider defaults: Gemini `gemini-2.5-flash`, Groq
+  `llama-3.3-70b-versatile`, OpenRouter
+  `meta-llama/llama-3.3-70b-instruct:free`. `AI_MODEL`/`AI_BASE_URL`
+  override; `OPENAI_API_KEY` is the key slot for any provider and
+  `GEMINI_API_KEY`/`GROQ_API_KEY`/`OPENROUTER_API_KEY` take precedence.
+- Gemini embeddings (`text-embedding-004`) power document search free;
+  Groq/OpenRouter embeddings report not-configured honestly. Image
+  input on Gemini; text-only providers refuse honestly. Voice
+  transcription remains OpenAI-only with a clear bot message.
+- `/health/deep` reports `ai_provider` (name + configured).
+- `docs/FREE_KEYS.md`: free Gemini/Groq/OpenRouter/Tavily/Neon/Upstash
+  keys with exact Render env values.
+
 ## 2.0.1 — Render env fix
 
 - Fix crash on Render when `ALLOWED_USER_IDS` is empty (or `ADMIN_IDS`

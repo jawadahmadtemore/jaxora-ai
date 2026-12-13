@@ -1,6 +1,6 @@
 # JAXORA AI
 
-Advanced modular autonomous AI agent — **V2.0.0** (final V2 release).
+Advanced modular autonomous AI agent — **V2.0.3**.
 
 A personal AI assistant controlled through Telegram (Pashto / Dari / English),
 V2 Stage 1 added the web platform backend (auth, AI core, chat API);
@@ -16,8 +16,9 @@ Docker stack. See [docs/RELEASE_2.0.0.md](docs/RELEASE_2.0.0.md).
 
 ## Features (Telegram, V1 — preserved)
 
-- Telegram bot (aiogram 3, async): `/start /help /status /settings /ask
-  /search /memory /tasks /reset /admin`, natural chat, inline keyboards
+- Telegram bot (aiogram 3, async): `/start /menu /help /status /settings /ask
+  /search /memory /tasks /reset /admin`, natural chat, inline main menu
+  and an admin-only Telegram panel (statistics, users, plugins, system)
 - OpenAI Responses API with a bounded function-calling loop and safe tools
   only: current datetime, safe calculator (AST, no eval), save/search memory,
   create/list tasks. No shell access, ever.
@@ -104,6 +105,7 @@ ephemeral — use Neon PostgreSQL for permanent memory/tasks. For a VPS
 - [docs/FRONTEND.md](docs/FRONTEND.md) — Next.js frontend (Stage 3)
 - [docs/INTEGRATIONS_BILLING.md](docs/INTEGRATIONS_BILLING.md) — Google/WhatsApp/Stripe/webhooks setup (Stage 4)
 - [docs/RELEASE_2.0.0.md](docs/RELEASE_2.0.0.md) — 2.0.0 inventory, credential gates, limitations
+- [docs/FREE_KEYS.md](docs/FREE_KEYS.md) — test free first: Gemini/Groq/OpenRouter keys (2.0.2)
 - [docs/DEPLOY_RENDER.md](docs/DEPLOY_RENDER.md) / [docs/DEPLOY_HOSTINGER.md](docs/DEPLOY_HOSTINGER.md) — deployment checklists
 - [CHANGELOG.md](CHANGELOG.md)
 
