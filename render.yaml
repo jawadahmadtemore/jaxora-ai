@@ -1,0 +1,32 @@
+# JAXORA AI — Render Blueprint (free web service).
+# No secrets in this file: sync:false values are entered in the Render
+# dashboard when the service is created, never committed to GitHub.
+services:
+  - type: web
+    name: jaxora-ai
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-prod.txt
+    startCommand: python main.py
+    healthCheckPath: /health
+    envVars:
+      # Entered by you in Render (secret):
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      # Paste a Neon/Render PostgreSQL URL for permanent data, or use
+      # sqlite+aiosqlite:///./jaxora.db for a quick test (temporary:
+      # data is lost when the free service restarts).
+      - key: DATABASE_URL
+        sync: false
+      # Plain settings (safe to keep here):
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
+      - key: OPENAI_TRANSCRIPTION_MODEL
+        value: gpt-4o-mini-transcribe
+      - key: DEFAULT_LANGUAGE
+        value: ps
+      # PORT is set automatically by Render; the app binds 0.0.0.0:$PORT.

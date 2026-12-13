@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1 — Render-ready
+
+- Respect platform `PORT` env var (Render): binds `0.0.0.0:$PORT`;
+  Termux defaults stay `127.0.0.1:8000`
+- `DATABASE_URL` normalization: plain `postgresql://` / `postgres://`
+  URLs (Neon, Render Postgres) auto-convert to `postgresql+asyncpg://`,
+  including `sslmode` handling
+- Added `render.yaml` Blueprint (free web service, `/health` check,
+  secrets entered in Render dashboard only)
+- Pashto guide: Render deployment + Hostinger VPS note
+- No feature changes; V1.0.0 behavior preserved
+
 ## 1.0.0 — Initial release
 
 - Telegram AI agent (aiogram 3): commands, natural chat, inline keyboards,

@@ -1,6 +1,6 @@
 import pytest
 
-from app.core.config import Settings
+from app.core.config import Settings, normalize_database_url
 from app.core.i18n import STRINGS, t
 from app.plugins.registry import plugin_statuses, web_search
 from app.security.auth import RateLimiter, authorization_state
@@ -12,6 +12,50 @@ def test_config_parses_ids():
     s = Settings(admin_ids="111, 222", allowed_user_ids="333")
     assert s.admin_ids == [111, 222] and s.allowed_user_ids == [333]
     assert s.is_admin(111) and s.is_allowed(333) and not s.is_allowed(999)
+
+
+def test_render_port_env(monkeypatch):
+    # Render sets PORT: it wins for the port, host opens to 0.0.0.0.
+    monkeypatch.setenv("PORT", "10000")
+    monkeypatch.delenv("API_HOST", raising=False)
+    monkeypatch.delenv("API_PORT", raising=False)
+    s = Settings(_env_file=None)
+    assert s.api_port == 10000 and s.api_host == "0.0.0.0"
+    # Explicit API_HOST is respected even when PORT is set.
+    monkeypatch.setenv("API_HOST", "127.0.0.1")
+    s = Settings(_env_file=None)
+    assert s.api_port == 10000 and s.api_host == "127.0.0.1"
+
+
+def test_termux_defaults_without_port(monkeypatch):
+    monkeypatch.delenv("PORT", raising=False)
+    monkeypatch.delenv("API_HOST", raising=False)
+    monkeypatch.delenv("API_PORT", raising=False)
+    s = Settings(_env_file=None)
+    assert s.api_host == "127.0.0.1" and s.api_port == 8000
+    monkeypatch.setenv("API_PORT", "9000")
+    assert Settings(_env_file=None).api_port == 9000
+
+
+def test_database_url_normalization():
+    assert normalize_database_url("sqlite+aiosqlite:///./jaxora.db") == \
+        "sqlite+aiosqlite:///./jaxora.db"
+    assert normalize_database_url("") == "sqlite+aiosqlite:///./jaxora.db"
+    assert normalize_database_url("postgres://u:p@host:5432/db") == \
+        "postgresql+asyncpg://u:p@host:5432/db"
+    assert normalize_database_url("postgresql://u:p@host/db") == \
+        "postgresql+asyncpg://u:p@host/db"
+    # Neon-style URL: sslmode converted, channel_binding dropped.
+    neon = ("postgresql://u:p@ep-example.aws.neon.tech/db"
+            "?sslmode=require&channel_binding=require")
+    assert normalize_database_url(neon) == \
+        "postgresql+asyncpg://u:p@ep-example.aws.neon.tech/db?ssl=require"
+    assert normalize_database_url(
+        "postgresql+asyncpg://u:p@host/db?sslmode=disable") == \
+        "postgresql+asyncpg://u:p@host/db"
+    # Settings applies the same normalization.
+    s = Settings(_env_file=None, database_url="postgres://u:p@host/db?sslmode=require")
+    assert s.database_url == "postgresql+asyncpg://u:p@host/db?ssl=require"
 
 
 def test_auth_states(settings):

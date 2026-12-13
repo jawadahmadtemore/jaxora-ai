@@ -1,12 +1,12 @@
 # JAXORA AI
 
-Advanced modular autonomous Telegram AI agent — V1.0.0.
+Advanced modular autonomous Telegram AI agent — V1.0.1.
 
 A personal AI assistant controlled through Telegram (Pashto / Dari / English),
 built on a foundation designed to grow into a full AI platform with web admin
 and user panels in V2.0.0 — without rewriting the backend.
 
-## Features (V1.0.0)
+## Features (V1.0.1)
 
 - Telegram bot (aiogram 3, async): `/start /help /status /settings /ask
   /search /memory /tasks /reset /admin`, natural chat, inline keyboards
@@ -34,7 +34,7 @@ step-by-step instructions. In short:
 
 ```bash
 cd ~
-unzip JAXORA-AI-v1.0.0.zip
+unzip JAXORA-AI-v1.0.1.zip
 cd JAXORA-AI
 pip install -r requirements.txt
 cp .env.example .env   # then edit .env with your own values
@@ -73,6 +73,17 @@ git clone https://github.com/YOUR_GITHUB_USERNAME/jaxora-ai.git
 
 See `docs/PASHTO_GUIDE.md` for creating the private repository and pushing
 from Termux, plus update and rollback instructions.
+
+## Deploy on Render (test) / VPS (later)
+
+`render.yaml` is a ready Blueprint: free Python web service,
+`pip install -r requirements-prod.txt`, `python main.py`, health check
+`/health`. Secrets are entered in the Render dashboard only. The app
+binds `0.0.0.0:$PORT` automatically; plain `postgresql://` URLs from
+Neon/Render Postgres work as `DATABASE_URL` unchanged. Note: free
+services sleep after ~15 idle minutes, and SQLite data on Render is
+ephemeral — use Neon PostgreSQL for permanent memory/tasks. For a VPS
+(e.g. Hostinger) the included `Dockerfile` runs the same code.
 
 ## Documentation
 

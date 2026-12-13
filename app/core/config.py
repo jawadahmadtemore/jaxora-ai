@@ -2,9 +2,44 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_DATABASE_URL = "sqlite+aiosqlite:///./jaxora.db"
+
+
+def normalize_database_url(value: str) -> str:
+    """Accept plain PostgreSQL URLs (Neon/Render) and make them async-ready.
+
+    - ``postgres://`` / ``postgresql://`` -> ``postgresql+asyncpg://``
+    - ``sslmode`` (libpq) is converted to asyncpg's ``ssl`` parameter;
+      ``channel_binding`` (unsupported by asyncpg) is dropped.
+    - SQLite and already-async URLs are returned unchanged.
+    - Empty value falls back to the local SQLite default.
+    """
+    url = (value or "").strip()
+    if not url:
+        return DEFAULT_DATABASE_URL
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            url = "postgresql+asyncpg://" + url[len(prefix):]
+            break
+    if not url.startswith("postgresql+asyncpg://"):
+        return url
+    parts = urlsplit(url)
+    params = dict(parse_qsl(parts.query, keep_blank_values=True))
+    sslmode = params.pop("sslmode", None)
+    params.pop("channel_binding", None)
+    if sslmode and "ssl" not in params:
+        mode = sslmode.strip().lower()
+        if mode in ("require", "verify-ca", "verify-full"):
+            params["ssl"] = "require"
+        elif mode in ("prefer", "allow"):
+            params["ssl"] = "prefer"
+        # "disable" -> no ssl parameter (plain connection)
+    return urlunsplit(parts._replace(query=urlencode(params)))
 
 
 def _parse_ids(value):
@@ -32,13 +67,18 @@ class Settings(BaseSettings):
     ai_max_output_tokens: int = 1500
     ai_history_limit: int = 20
 
-    # Database: SQLite by default; PostgreSQL via
-    # postgresql+asyncpg://user:pass@host:5432/dbname (see requirements-prod.txt)
-    database_url: str = "sqlite+aiosqlite:///./jaxora.db"
+    # Database: SQLite by default; PostgreSQL via DATABASE_URL.
+    # Plain postgresql:// / postgres:// URLs (Neon, Render) are normalized
+    # to postgresql+asyncpg:// automatically (see normalize_database_url).
+    database_url: str = DEFAULT_DATABASE_URL
 
-    # API server
+    # API server. Local/Termux default: 127.0.0.1:8000.
+    # On Render (and similar hosts) the platform sets PORT; when PORT is
+    # present it wins for the port and the host defaults to 0.0.0.0
+    # unless API_HOST was explicitly set.
     api_host: str = "127.0.0.1"
     api_port: int = 8000
+    port: int | None = Field(default=None, gt=0, lt=65536)  # env: PORT
 
     # Optional web search (real only when a key is configured)
     tavily_api_key: str = ""
@@ -60,6 +100,19 @@ class Settings(BaseSettings):
     @classmethod
     def _lang(cls, v: str) -> str:
         return v if v in ("ps", "fa", "en") else "ps"
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _database_url(cls, v) -> str:
+        return normalize_database_url("" if v is None else str(v))
+
+    @model_validator(mode="after")
+    def _apply_platform_port(self) -> "Settings":
+        if self.port is not None:
+            self.api_port = self.port
+            if "api_host" not in self.model_fields_set:
+                self.api_host = "0.0.0.0"
+        return self
 
     @property
     def auth_configured(self) -> bool:

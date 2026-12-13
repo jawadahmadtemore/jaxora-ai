@@ -7,15 +7,15 @@ ZIP فایل ډاونلوډ کړئ، بیا په Termux کې دا ټول بلا�
 ```bash
 cd ~
 pkg update -y && pkg install -y python unzip git
-cp ~/storage/downloads/JAXORA-AI-v1.0.0.zip ~/
-unzip -o JAXORA-AI-v1.0.0.zip
+cp ~/storage/downloads/JAXORA-AI-v1.0.1.zip ~/
+unzip -o JAXORA-AI-v1.0.1.zip
 cd JAXORA-AI
 cat VERSION
-ls docs/PASHTO_GUIDE.md app/bot/handlers.py
+ls docs/PASHTO_GUIDE.md render.yaml app/bot/handlers.py
 pip install -r requirements.txt
 ```
 
-که `VERSION` کې `1.0.0` ښکاره شي، استخراج سم شوی دی.
+که `VERSION` کې `1.0.1` ښکاره شي، استخراج سم شوی دی.
 
 ## ۲. د .env فایل جوړول (ټول ارزښتونه جلا جلا)
 
@@ -94,7 +94,7 @@ cat VERSION
 git init
 git add .
 git status
-git commit -m "JAXORA AI v1.0.0"
+git commit -m "JAXORA AI v1.0.1"
 git branch -M main
 git remote add origin https://github.com/YOUR_GITHUB_USERNAME/jaxora-ai.git
 git push -u origin main
@@ -103,7 +103,67 @@ git push -u origin main
 ⚠️ مخکې له `git commit` څخه وګورئ چې `.env` او `jaxora.db` په `git status` کې
 نه ښکاري. که ښکاره شي، مه یې پورته کوئ.
 
-## ۵. تازه کول (Update)
+## ۵. په Render کې چلول (ټېسټ)
+
+لومړی پروژه GitHub ته پورته کړئ (۴ برخه). بیا:
+
+۱. په Render ویب‌سایټ کې **New +** ← **Web Service** وټاکئ او خپله
+**Private** GitHub ذخیره (`jaxora-ai`) ورسره ونښلوئ.
+۲. دا ارزښتونه وټاکئ:
+
+```
+Name: jaxora-ai
+Branch: main
+Runtime: Python 3
+Build Command: pip install -r requirements-prod.txt
+Start Command: python main.py
+Plan: Free
+```
+
+(په ذخیره کې `render.yaml` هم شته؛ که Render یې پخپله وپېژني،
+همدا ارزښتونه به ډک شي.)
+
+۳. **Environment Variables** کې هر ارزښت جلا جلا اضافه کړئ
+(خپل اصلي ارزښتونه واچوئ، په چټ کې یې مه لېږئ):
+
+```
+TELEGRAM_BOT_TOKEN=PASTE_YOUR_BOT_TOKEN_HERE
+ADMIN_IDS=PASTE_YOUR_TELEGRAM_ID_HERE
+ALLOWED_USER_IDS=
+OPENAI_API_KEY=PASTE_YOUR_OPENAI_KEY_HERE
+OPENAI_MODEL=gpt-4o-mini
+OPENAI_TRANSCRIPTION_MODEL=gpt-4o-mini-transcribe
+DATABASE_URL=sqlite+aiosqlite:///./jaxora.db
+DEFAULT_LANGUAGE=ps
+TAVILY_API_KEY=
+RATE_LIMIT_PER_MINUTE=20
+MAX_INPUT_CHARS=8000
+MEMORY_RETENTION_DAYS=0
+```
+
+⚠️ `PORT` مه اضافه کوئ — Render یې پخپله ټاکي او اپ ورسره سمېږي.
+`API_HOST` او `API_PORT` هم په Render کې مه اچوئ.
+
+۴. **Create Web Service** ووهئ او انتظار وکړئ چې **Live** شي.
+بیا په ټیلیګرام کې بوټ ته `/start` ولېږئ.
+
+**مهم ټکي:**
+
+- که وروسته نوی کوډ GitHub ته پورته کړئ او Render پخپله تازه نه شي:
+  په Render کې **Manual Deploy** ← **Deploy latest commit** ووهئ.
+- **Free پلان ویده کېږي:** که ۱۵ دقیقې څوک ورته رانه شي، سروس
+  ویده کېږي او بوټ ځواب نه ورکوي. د راویښولو لپاره د سروس لینک
+  (لکه `https://jaxora-ai.onrender.com/health`) په براوزر کې خلاص کړئ،
+  لږ انتظار وکړئ، بیا بوټ ته پیغام ولېږئ.
+- **SQLite په Render کې لنډمهاله دی:** پورته `DATABASE_URL` یوازې د
+  ټېسټ لپاره دی؛ چې سروس بیا پیل شي، حافظه او دندې له منځه ځي.
+- **دایمي معلوماتو لپاره Neon وکاروئ:** په Neon کې وړیا PostgreSQL
+  جوړ کړئ، د نښلولو لینک یې کاپي کړئ او هماغسې یې په Render کې د
+  `DATABASE_URL` ارزښت وټاکئ، لکه:
+  `postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require`
+  (اپ یې پخپله سموي؛ بدلون ته اړتیا نشته.)
+
+## ۶. تازه کول (Update)
 
 ۱. نوی ZIP ډاونلوډ کړئ (نوم یې له پخواني څخه جلا وي، لکه `JAXORA-AI-v1.1.0.zip`).
 ۲. خپل `.env` او `jaxora.db` وساتئ — دا ستاسو تنظیمات او معلومات دي:
@@ -122,7 +182,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-## ۶. بېرته ګرځېدل (Rollback)
+## ۷. بېرته ګرځېدل (Rollback)
 
 که نوې نسخه کار ونه کړي، پخوانی ZIP بیا استخراج کړئ او خپل ساتل شوی
 `.env` او `jaxora.db` بېرته ور واچوئ:
@@ -140,3 +200,10 @@ python main.py
 
 که GitHub کاروئ: `git log --oneline` وګورئ او پخواني کمېټ ته
 `git checkout <commit>` وکړئ.
+
+## ۸. Hostinger VPS (وروسته پړاو)
+
+په پروژه کې `Dockerfile` چمتو دی، نو وروسته به په Hostinger VPS کې
+همداسې چلېږي او بوټ به ۲۴ ساعته ویښ وي. دا به جلا پړاو وي؛
+اوس یوازې GitHub او Render بس دي.
+
